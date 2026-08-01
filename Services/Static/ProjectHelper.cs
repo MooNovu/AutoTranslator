@@ -43,25 +43,6 @@ public static class ProjectHelper
     public static string FromOrigToDone(string origFileName) =>
         origFileName.Replace(OriginalImageSuffix, TranslatedImageSuffix);
 
-    public static IEnumerable<string> GetOllamaModels()
-    {
-        return
-            [
-            "gpt-oss:120b",
-            "gpt-oss:20b",
-            "gemma3:27b",
-            "gemma3:12b", 
-            "gemma3:4b",
-            "gemma3:1b",
-
-            "deepseek-r1:8b",
-
-            "qwen3:30b",
-            "qwen3:8b",
-            "qwen3:4b",
-            ];
-    }
-
     public static string SystemPrompt(Language source, Language target)
     {
         return

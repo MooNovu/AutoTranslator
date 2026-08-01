@@ -23,6 +23,8 @@ namespace AutoTranslator;
 
 public partial class App : Application
 {
+    private const int ExternalServiceTimeoutSeconds = 120;
+
     private IServiceProvider? _serviceProvider;
     public new static App Current => (App)Application.Current!;
     public IServiceProvider? Services { get; private set; }
@@ -87,15 +89,14 @@ public partial class App : Application
         services.AddHttpClient("OcrClient", client =>
         {
             client.DefaultRequestHeaders.Add("User-Agent", "AutoTranslator/1.0");
-            client.Timeout = TimeSpan.FromSeconds(30);
+            client.Timeout = TimeSpan.FromSeconds(ExternalServiceTimeoutSeconds);
         });
 
         services.AddHttpClient("LlmClient", client =>
         {
             client.DefaultRequestHeaders.Add("User-Agent", "AutoTranslator/1.0");
-            client.Timeout = TimeSpan.FromSeconds(60);
+            client.Timeout = TimeSpan.FromSeconds(ExternalServiceTimeoutSeconds);
         })
-            .AddPolicyHandler(HttpClientPolicies.GetRetryPolicy())
             .AddPolicyHandler(HttpClientPolicies.GetTimeoutPolicy());
 
         services.AddLogging(builder =>

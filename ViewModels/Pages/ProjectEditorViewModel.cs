@@ -183,7 +183,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
 
         TranslationStatus = _localizationService["Translation_Status_Recognizing_Text"];
         TranslationProgress = 10;
-        var blocks = await _translationOrchestrator.RunOcrAsync(imagePath);
+        var blocks = await _translationOrchestrator.RunOcrAsync(imagePath, Project!.SourceLanguage);
 
         TranslationStatus = _localizationService["Translation_Status_Erasing_Text"];
         TranslationProgress = 30;

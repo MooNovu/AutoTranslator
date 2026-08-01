@@ -16,7 +16,7 @@ public class TranslationOrchestrator(IOcrServiceFactory ocrFactory, ILlmServiceF
     private readonly IOcrServiceFactory _ocrFactory = ocrFactory;
     private readonly ILlmServiceFactory _llmFactory = llmFactory;
     private readonly ILogger<TranslationOrchestrator> _logger = logger;
-    public async Task<List<MergedBlock>> RunOcrAsync(string imagePath)
+    public async Task<List<MergedBlock>> RunOcrAsync(string imagePath, Language language = Language.English)
     {
         IOcrService ocrService = _ocrFactory.Create();
 
@@ -24,7 +24,7 @@ public class TranslationOrchestrator(IOcrServiceFactory ocrFactory, ILlmServiceF
 
         try
         {
-            var words = await ocrService.RecognizeAsync(imagePath);
+            var words = await ocrService.RecognizeAsync(imagePath, GetLang(language));
             _logger.LogDebug("OCR return {Count} words", words.Count);
 
             var realWords = words
@@ -101,5 +101,20 @@ public class TranslationOrchestrator(IOcrServiceFactory ocrFactory, ILlmServiceF
             result.Add(block);
         }
         return result;
+    }
+    private static string GetLang(Language language)
+    {
+        return language switch
+        {
+            Language.English => "en",
+            Language.Russian => "ru",
+            Language.Japanese => "japan",
+            Language.Korean => "korean",
+            Language.Chinese => "ch",
+            Language.German => "german",
+            Language.French => "french",
+            Language.Spanish => "es",
+            _ => "en",
+        };
     }
 }

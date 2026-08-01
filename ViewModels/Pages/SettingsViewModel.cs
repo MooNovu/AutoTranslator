@@ -1,13 +1,14 @@
-﻿using AutoTranslator.Models;
+using AutoTranslator.Models;
 using AutoTranslator.Models.Enums;
+using AutoTranslator.Services.Exception;
 using AutoTranslator.Services.Interfaces;
-using AutoTranslator.Services.Static;
 using AutoTranslator.ViewModels.Base;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 
 namespace AutoTranslator.ViewModels.Pages;
@@ -35,22 +36,16 @@ public partial class SettingsViewModel : ViewModelBase
     private string? _localOcrModelPath;
 
     [ObservableProperty]
-    private LlmProviderType _llmProvider;
+    private LlmConnectionPreset _llmPreset;
 
     [ObservableProperty]
-    private string _ollamaModel;
+    private string _llmBaseUrl;
 
     [ObservableProperty]
-    private string _ollamaEndpoint;
+    private string _llmModel;
 
     [ObservableProperty]
-    private string _apiKey;
-
-    [ObservableProperty]
-    private string _endpoint;
-
-    [ObservableProperty]
-    private string _onlineModel;
+    private string _llmApiKey;
 
     [ObservableProperty]
     private double _temperature;
@@ -58,54 +53,78 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private int _maxTokens;
 
+    [ObservableProperty]
+    private string? _connectionStatus;
+
     public IEnumerable<Language> AvailableLanguages { get; } = Enum.GetValues<Language>();
     public IEnumerable<OcrProvider> AvailableOcrProviders { get; } = Enum.GetValues<OcrProvider>();
-    public IEnumerable<LlmProviderType> AvailableLlmProviders { get; } = Enum.GetValues<LlmProviderType>();
-    public IEnumerable<string> OllamaModels { get; } = ProjectHelper.GetOllamaModels();
-    public bool IsOllamaSelected => LlmProvider == LlmProviderType.Ollama;
-    public bool IsOnlineSelected => LlmProvider == LlmProviderType.Online;
-
-    partial void OnLlmProviderChanged(LlmProviderType value)
-    {
-        OnPropertyChanged(nameof(IsOllamaSelected));
-        OnPropertyChanged(nameof(IsOnlineSelected));
-    }
+    public IEnumerable<LlmConnectionPreset> AvailableLlmPresets { get; } = Enum.GetValues<LlmConnectionPreset>();
+    public ObservableCollection<string> AvailableLlmModels { get; } = [];
 
     public bool IsHttpOcrSelected => OcrProvider == OcrProvider.HttpApi;
     public bool IsLocalOcrSelected => OcrProvider == OcrProvider.TesseractLocal;
 
-    partial void OnOcrProviderChanged(OcrProvider value)
-    {
-        OnPropertyChanged(nameof(IsHttpOcrSelected));
-        OnPropertyChanged(nameof(IsLocalOcrSelected));
-    }
-
     private readonly ISettingsService _settingsService;
     private readonly ILocalizationService _localizationService;
     private readonly IFolderPicker _folderPicker;
+    private readonly ILlmServiceFactory _llmServiceFactory;
+
     public SettingsViewModel(IServiceProvider sp) : base(sp)
     {
         _settingsService = sp.GetRequiredService<ISettingsService>();
         _localizationService = sp.GetRequiredService<ILocalizationService>();
         _folderPicker = sp.GetRequiredService<IFolderPicker>();
+        _llmServiceFactory = sp.GetRequiredService<ILlmServiceFactory>();
 
         Title = "Настройки";
 
-        DefaultProjectsFolder = _settingsService.Settings.ProgramParentFolder;
-        InterfaceLanguage = _settingsService.Settings.InterfaceLanguage;
-        OcrProvider = _settingsService.Settings.Ocr.Provider;
-        LlmProvider = _settingsService.Settings.Llm.Provider;
-        OllamaModel = _settingsService.Settings.Llm.OllamaModel;
-        OllamaEndpoint = _settingsService.Settings.Llm.OllamaEndpoint;
-        ApiKey = _settingsService.Settings.Llm.ApiKey;
-        Endpoint = _settingsService.Settings.Llm.Endpoint;
-        OnlineModel = _settingsService.Settings.Llm.OnlineModel;
-        Temperature = _settingsService.Settings.Llm.Temperature;
-        MaxTokens = _settingsService.Settings.Llm.MaxTokens;
-        OcrProvider = _settingsService.Settings.Ocr.Provider;
-        OcrApiUrl = _settingsService.Settings.Ocr.ApiUrl;
-        OcrApiKey = _settingsService.Settings.Ocr.ApiKey;
-        LocalOcrModelPath = _settingsService.Settings.Ocr.LocalModelPath;
+        var settings = _settingsService.Settings;
+        DefaultProjectsFolder = settings.ProgramParentFolder;
+        InterfaceLanguage = settings.InterfaceLanguage;
+        OcrProvider = settings.Ocr.Provider;
+        OcrApiUrl = settings.Ocr.ApiUrl;
+        OcrApiKey = settings.Ocr.ApiKey;
+        LocalOcrModelPath = settings.Ocr.LocalModelPath;
+
+        LlmPreset = settings.Llm.Connection.Preset;
+        LlmBaseUrl = settings.Llm.Connection.BaseUrl;
+        LlmModel = settings.Llm.Connection.Model;
+        LlmApiKey = settings.Llm.Connection.ApiKey;
+        Temperature = settings.Llm.Temperature;
+        MaxTokens = settings.Llm.MaxTokens;
+
+        if (!string.IsNullOrWhiteSpace(LlmModel))
+            AvailableLlmModels.Add(LlmModel);
+    }
+
+    partial void OnLlmPresetChanged(LlmConnectionPreset value)
+    {
+        ConnectionStatus = null;
+
+        switch (value)
+        {
+            case LlmConnectionPreset.OllamaLocal:
+                LlmBaseUrl = "http://localhost:11434/v1";
+                LlmApiKey = string.Empty;
+                LlmModel = "gemma3:12b";
+                break;
+            case LlmConnectionPreset.OpenAi:
+                LlmBaseUrl = "https://api.openai.com/v1";
+                LlmModel = string.Empty;
+                break;
+            case LlmConnectionPreset.Custom:
+                break;
+        }
+
+        AvailableLlmModels.Clear();
+        if (!string.IsNullOrWhiteSpace(LlmModel))
+            AvailableLlmModels.Add(LlmModel);
+    }
+
+    partial void OnOcrProviderChanged(OcrProvider value)
+    {
+        OnPropertyChanged(nameof(IsHttpOcrSelected));
+        OnPropertyChanged(nameof(IsLocalOcrSelected));
     }
 
     [RelayCommand]
@@ -119,40 +138,76 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private async Task SaveSettings()
     {
+        if (!TryCreateLlmSettings(requireModel: true, out var llmSettings, out var error))
+        {
+            ConnectionStatus = error;
+            return;
+        }
+
         IsBusy = true;
-        var settings = _settingsService.Settings;
+        try
+        {
+            var settings = _settingsService.Settings;
+            settings.ProgramParentFolder = DefaultProjectsFolder;
+            settings.InterfaceLanguage = InterfaceLanguage;
+            settings.Ocr.Provider = OcrProvider;
+            settings.Ocr.ApiUrl = OcrApiUrl;
+            settings.Ocr.ApiKey = OcrApiKey;
+            settings.Ocr.LocalModelPath = LocalOcrModelPath;
+            settings.Llm = llmSettings;
 
-        settings.ProgramParentFolder = DefaultProjectsFolder;
-        settings.InterfaceLanguage = InterfaceLanguage;
+            _localizationService.SetLanguage(settings.Localizations.Get(InterfaceLanguage));
+            await _settingsService.SaveAsync();
 
-        _localizationService.SetLanguage(settings.Localizations.Get(InterfaceLanguage));
+            ShowMessage("Настройки сохранены");
+            GoBack?.Invoke();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
 
-        settings.ProgramParentFolder = DefaultProjectsFolder;
-        settings.InterfaceLanguage = InterfaceLanguage;
+    [RelayCommand]
+    private async Task TestLlmConnectionAsync()
+    {
+        if (!TryCreateLlmSettings(requireModel: false, out var settings, out var error))
+        {
+            ConnectionStatus = error;
+            return;
+        }
 
-        settings.Ocr.Provider = OcrProvider;
+        IsBusy = true;
+        ConnectionStatus = "Проверка подключения…";
 
-        settings.Llm.Provider = LlmProvider;
-        settings.Llm.OllamaModel = OllamaModel;
-        settings.Llm.OllamaEndpoint = OllamaEndpoint;
+        try
+        {
+            var service = _llmServiceFactory.Create(settings);
+            var models = await service.GetAvailableModelsAsync();
 
-        settings.Llm.ApiKey = ApiKey;
-        settings.Llm.Endpoint = Endpoint;
-        settings.Llm.OnlineModel = OnlineModel;
+            AvailableLlmModels.Clear();
+            foreach (var model in models)
+                AvailableLlmModels.Add(model);
 
-        settings.Llm.Temperature = Temperature;
-        settings.Llm.MaxTokens = MaxTokens;
+            if (string.IsNullOrWhiteSpace(LlmModel) && AvailableLlmModels.Count > 0)
+                LlmModel = AvailableLlmModels[0];
 
-        settings.Ocr.Provider = OcrProvider;
-        settings.Ocr.ApiUrl = OcrApiUrl;
-        settings.Ocr.ApiKey = OcrApiKey;
-        settings.Ocr.LocalModelPath = LocalOcrModelPath;
-
-        await _settingsService.SaveAsync();
-
-        IsBusy = false;
-        ShowMessage("Настройки сохранены");
-        GoBack?.Invoke();
+            ConnectionStatus = models.Count == 0
+                ? "Подключение успешно, но сервис не вернул модели."
+                : $"Подключение успешно. Доступно моделей: {models.Count}.";
+        }
+        catch (ServiceException ex)
+        {
+            ConnectionStatus = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            ConnectionStatus = $"Не удалось проверить подключение: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     partial void OnInterfaceLanguageChanged(Language value)
@@ -164,8 +219,8 @@ public partial class SettingsViewModel : ViewModelBase
     private async Task SelectProjectsFolderAsync()
     {
         var folder = await _folderPicker.PickFolderAsync();
-
-        if (!string.IsNullOrEmpty(folder)) DefaultProjectsFolder = folder;
+        if (!string.IsNullOrEmpty(folder))
+            DefaultProjectsFolder = folder;
     }
 
     [RelayCommand]
@@ -174,5 +229,53 @@ public partial class SettingsViewModel : ViewModelBase
         var folder = await _folderPicker.PickFolderAsync();
         if (!string.IsNullOrEmpty(folder))
             LocalOcrModelPath = folder;
+    }
+
+    private bool TryCreateLlmSettings(
+        bool requireModel,
+        out LlmSettings settings,
+        out string error)
+    {
+        settings = new LlmSettings();
+        error = string.Empty;
+
+        if (!Uri.TryCreate(LlmBaseUrl?.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            error = "Укажите корректный базовый HTTP(S)-адрес API.";
+            return false;
+        }
+
+        if (requireModel && string.IsNullOrWhiteSpace(LlmModel))
+        {
+            error = "Укажите модель или загрузите список моделей.";
+            return false;
+        }
+
+        if (Temperature is < 0 or > 2)
+        {
+            error = "Температура должна быть от 0 до 2.";
+            return false;
+        }
+
+        if (MaxTokens <= 0)
+        {
+            error = "Максимальное количество токенов должно быть больше нуля.";
+            return false;
+        }
+
+        settings = new LlmSettings
+        {
+            Connection = new LlmConnectionSettings
+            {
+                Preset = LlmPreset,
+                BaseUrl = LlmBaseUrl.Trim().TrimEnd('/'),
+                Model = LlmModel?.Trim() ?? string.Empty,
+                ApiKey = LlmApiKey?.Trim() ?? string.Empty
+            },
+            Temperature = Temperature,
+            MaxTokens = MaxTokens
+        };
+        return true;
     }
 }

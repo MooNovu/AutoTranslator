@@ -13,29 +13,12 @@ public class LlmServiceFactory(IServiceProvider sp) : ILlmServiceFactory
 
     public ILlmService Create()
     {
-        var settings = _settings.Settings.Llm;
+        return Create(_settings.Settings.Llm);
+    }
+
+    public ILlmService Create(LlmSettings settings)
+    {
         var httpClient = _httpClientFactory.CreateClient("LlmClient");
-
-        return settings.Provider switch
-        {
-            LlmProviderType.Ollama =>
-                new OllamaLlmService(
-                    httpClient,
-                    settings.OllamaEndpoint,
-                    settings.OllamaModel,
-                    settings.Temperature,
-                    settings.MaxTokens),
-
-            LlmProviderType.Online =>
-                new OnlineLlmService(
-                    httpClient,
-                    settings.Endpoint,
-                    settings.ApiKey,
-                    settings.OnlineModel,
-                    settings.Temperature,
-                    settings.MaxTokens),
-
-            _ => throw new NotSupportedException()
-        };
+        return new OpenAiCompatibleLlmService(httpClient, settings);
     }
 }

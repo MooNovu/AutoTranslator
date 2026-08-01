@@ -10,10 +10,12 @@ public enum OcrProvider
     HttpApi,
     TesseractLocal
 }
-public enum LlmProviderType
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum LlmConnectionPreset
 {
-    Ollama,
-    Online
+    OllamaLocal,
+    OpenAi,
+    Custom
 }
 
 public class AppSettings
@@ -67,17 +69,15 @@ public class OcrSettings
 }
 public class LlmSettings
 {
-    public LlmProviderType Provider { get; set; }
-
-    // Ollama
-    public string OllamaEndpoint { get; set; } = "http://localhost:11434";
-    public string OllamaModel { get; set; } = "deepseek-r1:8b";
-
-    // Online
-    public string ApiKey { get; set; } = string.Empty;
-    public string Endpoint { get; set; } = string.Empty;
-    public string OnlineModel { get; set; } = string.Empty;
-
+    public LlmConnectionSettings Connection { get; set; } = new();
     public double Temperature { get; set; } = 0.2;
     public int MaxTokens { get; set; } = 4096;
+}
+
+public class LlmConnectionSettings
+{
+    public LlmConnectionPreset Preset { get; set; } = LlmConnectionPreset.OllamaLocal;
+    public string BaseUrl { get; set; } = "http://localhost:11434/v1";
+    public string Model { get; set; } = "gemma3:12b";
+    public string ApiKey { get; set; } = string.Empty;
 }
