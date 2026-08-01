@@ -1,5 +1,6 @@
 ﻿using AutoTranslator.Models.Enums;
 using System;
+using System.Collections.Generic;
 
 namespace AutoTranslator.Models;
 
@@ -20,5 +21,6 @@ public class Project
     public double TranslationProgress { get; set; }
     public Language SourceLanguage { get; set; } = Language.Japanese;
     public Language TargetLanguage { get; set; } = Language.Russian;
+    public Dictionary<string, string> TranslationDictionary { get; set; } = [];
     public string LastModifiedFormatted => LastModified.ToString("dd.MM.yyyy HH:mm");
 }

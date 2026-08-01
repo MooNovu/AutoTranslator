@@ -11,10 +11,15 @@ using System.Threading.Tasks;
 
 namespace AutoTranslator.Services.Implementations;
 
-public class TranslationOrchestrator(IOcrServiceFactory ocrFactory, ILlmServiceFactory llmFactory, ILogger<TranslationOrchestrator> logger) : ITranslationOrchestrator
+public class TranslationOrchestrator(
+    IOcrServiceFactory ocrFactory,
+    ILlmServiceFactory llmFactory,
+    ILocalizationService localization,
+    ILogger<TranslationOrchestrator> logger) : ITranslationOrchestrator
 {
     private readonly IOcrServiceFactory _ocrFactory = ocrFactory;
     private readonly ILlmServiceFactory _llmFactory = llmFactory;
+    private readonly ILocalizationService _localization = localization;
     private readonly ILogger<TranslationOrchestrator> _logger = logger;
     public async Task<List<MergedBlock>> RunOcrAsync(string imagePath, Language language = Language.English)
     {
@@ -44,7 +49,11 @@ public class TranslationOrchestrator(IOcrServiceFactory ocrFactory, ILlmServiceF
         }
     }
 
-    public async Task<List<MergedBlock>> TranslateBlocksAsync(List<MergedBlock> blocks, Language fromLang, Language toLang)
+    public async Task<TranslationResult> TranslateBlocksAsync(
+        List<MergedBlock> blocks,
+        Language fromLang,
+        Language toLang,
+        IReadOnlyDictionary<string, string> dictionary)
     {
         ILlmService llmService = _llmFactory.Create();
 
@@ -53,30 +62,58 @@ public class TranslationOrchestrator(IOcrServiceFactory ocrFactory, ILlmServiceF
         var request = new LlmRequest
         {
             SystemPrompt = ProjectHelper.SystemPrompt(fromLang, toLang),
-            UserPrompt = ProjectHelper.UserPrompt(blocks)
+            UserPrompt = ProjectHelper.UserPrompt(blocks, dictionary)
         };
 
         try
         {
             LlmResponse response = await llmService.TranslateAsync(request);
 
-            if (response.TranslatedBlocks.Count < blocks.Count)
+            var translationsById = response.Translations.ToDictionary(item => item.Id);
+            var hasEveryBlock = translationsById.Count == blocks.Count &&
+                                Enumerable.Range(0, blocks.Count).All(translationsById.ContainsKey);
+
+            if (!hasEveryBlock)
             {
                 _logger.LogWarning("LLM returned incomplete translation. Expected {ExpectedCount}, got {ActualCount}", 
-                    blocks.Count, response.TranslatedBlocks.Count);
+                    blocks.Count, response.Translations.Count);
 
-                throw new LlmException("LLM вернул неполный перевод.", true);
+                var expectedIds = Enumerable.Range(0, blocks.Count).ToArray();
+                var missingIds = expectedIds.Except(translationsById.Keys).ToArray();
+                var unexpectedIds = translationsById.Keys.Except(expectedIds).OrderBy(id => id).ToArray();
+                var missingText = missingIds.Length == 0 ? "—" : string.Join(", ", missingIds);
+                var unexpectedText = unexpectedIds.Length == 0 ? "—" : string.Join(", ", unexpectedIds);
+
+                var message = string.Format(
+                                  _localization["Llm_Error_Incomplete_Translation"],
+                                  blocks.Count,
+                                  response.Translations.Count,
+                                  missingText,
+                                  unexpectedText) +
+                              System.Environment.NewLine + System.Environment.NewLine +
+                              _localization["Llm_Debug_Raw_Response"] +
+                              System.Environment.NewLine +
+                              LimitDebugOutput(response.RawContent);
+
+                throw new LlmException(message, true);
             }
 
-            var result = MapTranslatedBlocks(blocks, response.TranslatedBlocks);
+            var translatedBlocks = MapTranslatedBlocks(blocks, translationsById);
 
-            _logger.LogInformation("Translation completed successfully for {BlockCount} blocks", result.Count);
+            _logger.LogInformation("Translation completed successfully for {BlockCount} blocks", translatedBlocks.Count);
 
-            return result;
+            return new TranslationResult
+            {
+                Blocks = translatedBlocks,
+                DictionaryUpdate = response.DictionaryUpdate.ToDictionary(
+                    entry => entry.Original,
+                    entry => entry.Translation,
+                    System.StringComparer.OrdinalIgnoreCase)
+            };
         }
-        catch (LlmException)
+        catch (LlmException ex)
         {
-            _logger.LogError("LLM translation failed: incomplete translation");
+            _logger.LogError(ex, "LLM translation failed");
             throw;
         }
         catch (System.Exception ex)
@@ -86,14 +123,16 @@ public class TranslationOrchestrator(IOcrServiceFactory ocrFactory, ILlmServiceF
         }
     }
 
-    private static List<MergedBlock> MapTranslatedBlocks(List<MergedBlock> blocks, List<string> translations)
+    private static List<MergedBlock> MapTranslatedBlocks(
+        List<MergedBlock> blocks,
+        IReadOnlyDictionary<int, LlmTranslation> translations)
     {
         List<MergedBlock> result = [];
         for (int i = 0; i < blocks.Count; i++)
         {
             MergedBlock block = new()
             {
-                Text = translations[i],
+                Text = translations[i].Text,
                 Bounds = blocks[i].Bounds,
                 Confidence = blocks[i].Confidence,
                 OriginalBlocks = blocks[i].OriginalBlocks,
@@ -101,6 +140,17 @@ public class TranslationOrchestrator(IOcrServiceFactory ocrFactory, ILlmServiceF
             result.Add(block);
         }
         return result;
+    }
+
+    private string LimitDebugOutput(string value)
+    {
+        const int maxLength = 12000;
+        if (value.Length <= maxLength)
+            return value;
+
+        return value[..maxLength] +
+               System.Environment.NewLine +
+               _localization["Llm_Debug_Response_Truncated"];
     }
     private static string GetLang(Language language)
     {

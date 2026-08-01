@@ -1,68 +1,78 @@
-﻿using AutoTranslator.Models.DTO;
+using AutoTranslator.Models.DTO;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
 
 namespace AutoTranslator.Services.Static;
 
 public static class LlmResponseParser
 {
+    private static readonly JsonSerializerOptions ResponseOptions = new(JsonOptionsProvider.Default)
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     public static LlmResponse Parse(string raw)
     {
-        var result = new LlmResponse();
-
         if (string.IsNullOrWhiteSpace(raw))
-            return result;
+            throw new JsonException("The LLM returned an empty response.");
 
-        string translatedSection = ExtractSection(raw, "TranslatedText");
-        string dictionarySection = ExtractSection(raw, "DictionaryUpdate");
+        var json = RemoveMarkdownFence(raw);
+        var response = JsonSerializer.Deserialize<LlmResponse>(json, ResponseOptions)
+            ?? throw new JsonException("The LLM response is empty.");
 
-        // --- Parse TranslatedText ---
-        if (!string.IsNullOrWhiteSpace(translatedSection))
+        response.RawContent = raw;
+
+        if (response.Translations is null || response.DictionaryUpdate is null)
+            throw new JsonException("The LLM response does not match the expected schema.");
+
+        if (response.Translations.Any(item => item is null || item.Id < 0 || string.IsNullOrWhiteSpace(item.Text)))
+            throw new JsonException("The LLM response contains an invalid translation item.");
+
+        var duplicateId = response.Translations
+            .GroupBy(item => item.Id)
+            .FirstOrDefault(group => group.Count() > 1);
+
+        if (duplicateId is not null)
+            throw new JsonException($"The LLM response contains duplicate block id {duplicateId.Key}.");
+
+        if (response.DictionaryUpdate.Any(item =>
+                item is null ||
+                string.IsNullOrWhiteSpace(item.Original) ||
+                string.IsNullOrWhiteSpace(item.Translation)))
         {
-            List<string> translations = [.. translatedSection.Split("&&", StringSplitOptions.TrimEntries)];
-            List<string> res = [];
-            foreach (string translation in translations) 
-            {
-                if (string.IsNullOrEmpty(translation)) continue;
-                res.Add(translation);
-            }
-
-            result.TranslatedBlocks = res;
+            throw new JsonException("The LLM response contains an invalid dictionary entry.");
         }
 
-        // --- Parse DictionaryUpdate ---
-        if (!string.IsNullOrWhiteSpace(dictionarySection))
+        foreach (var entry in response.DictionaryUpdate)
         {
-            var lines = dictionarySection
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries);
-
-            foreach (var line in lines)
-            {
-                var parts = line.Split('-', 2, StringSplitOptions.TrimEntries);
-
-                if (parts.Length == 2)
-                    result.DictionaryUpdate[parts[0]] = parts[1];
-            }
+            entry.Original = entry.Original.Trim();
+            entry.Translation = entry.Translation.Trim();
         }
 
-        return result;
+        var duplicateTerm = response.DictionaryUpdate
+            .GroupBy(entry => entry.Original, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(group => group.Count() > 1);
+
+        if (duplicateTerm is not null)
+            throw new JsonException($"The LLM response contains duplicate dictionary term '{duplicateTerm.Key}'.");
+
+        return response;
     }
 
-    private static string ExtractSection(string text, string sectionName)
+    private static string RemoveMarkdownFence(string raw)
     {
-        var startTag = $"[{sectionName}]";
-        var startIndex = text.IndexOf(startTag, StringComparison.OrdinalIgnoreCase);
+        var trimmed = raw.Trim();
+        if (!trimmed.StartsWith("```", StringComparison.Ordinal))
+            return trimmed;
 
-        if (startIndex == -1)
-            return "";
+        var contentStart = trimmed.IndexOf('\n');
+        var closingFence = trimmed.LastIndexOf("```", StringComparison.Ordinal);
 
-        startIndex += startTag.Length;
+        if (contentStart < 0 || closingFence <= contentStart)
+            return trimmed;
 
-        var endIndex = text.IndexOf("[", startIndex);
-
-        if (endIndex == -1)
-            endIndex = text.Length;
-
-        return text[startIndex..endIndex].Trim();
+        return trimmed[(contentStart + 1)..closingFence].Trim();
     }
 }

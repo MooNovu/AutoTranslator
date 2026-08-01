@@ -56,6 +56,8 @@ public class ProjectService(ISettingsService settings, IProjectStatisticsService
             JsonOptionsProvider.Default)
             ?? throw new InvalidOperationException("Ошибка десериализации");
 
+        project.TranslationDictionary ??= [];
+
         await _statistics.UpdateAsync(project);
         return project;
     }

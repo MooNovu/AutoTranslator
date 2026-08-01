@@ -12,6 +12,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -22,6 +23,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
 {
     private readonly IChapterService _chapterService = sp.GetRequiredService<IChapterService>();
     private readonly IPageService _pageService = sp.GetRequiredService<IPageService>();
+    private readonly IProjectService _projectService = sp.GetRequiredService<IProjectService>();
     private readonly ITextEraseService _textEraseService = sp.GetRequiredService<ITextEraseService>();
     private readonly ITranslationOrchestrator _translationOrchestrator = sp.GetRequiredService<ITranslationOrchestrator>();
 
@@ -191,8 +193,11 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
 
         TranslationStatus = _localizationService["Translation_Status_Translating_Text"];
         TranslationProgress = 70;
-        var translatedBlocks = await _translationOrchestrator.
-            TranslateBlocksAsync(blocks, Project!.SourceLanguage, Project!.TargetLanguage);
+        var translationResult = await _translationOrchestrator.TranslateBlocksAsync(
+            blocks,
+            Project!.SourceLanguage,
+            Project.TargetLanguage,
+            Project.TranslationDictionary);
 
         TranslationStatus = _localizationService["Translation_Status_Saving_Result"];
         TranslationProgress = 95;
@@ -200,13 +205,29 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
             Path.GetDirectoryName(imagePath)!,
             ProjectHelper.FromOrigToDone(Path.GetFileName(imagePath)));
 
-        _imageTextRenderer.DrawTextBlocks(cleanedPath, donePath, translatedBlocks, Project!.FontFileName);
+        _imageTextRenderer.DrawTextBlocks(cleanedPath, donePath, translationResult.Blocks, Project.FontFileName);
+
+        ApplyDictionaryUpdate(Project.TranslationDictionary, translationResult.DictionaryUpdate);
+        await _projectService.SaveProjectAsync(Project);
 
         await Task.Delay(1000);
 
         RenderResult(TranslatingChapterNumber, TranslatingPageNumber);
 
         TranslationStatus = _localizationService["Translation_Status_Completed"];
+    }
+
+    private static void ApplyDictionaryUpdate(
+        Dictionary<string, string> dictionary,
+        IReadOnlyDictionary<string, string> update)
+    {
+        foreach (var pair in update)
+        {
+            var existingKey = dictionary.Keys.FirstOrDefault(key =>
+                string.Equals(key, pair.Key, StringComparison.OrdinalIgnoreCase));
+
+            dictionary[existingKey ?? pair.Key] = pair.Value;
+        }
     }
     private async Task HandleServiceExceptionAsync(ServiceException ex)
     {

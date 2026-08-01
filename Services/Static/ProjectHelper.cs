@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 
 namespace AutoTranslator.Services.Static;
 
@@ -46,45 +47,57 @@ public static class ProjectHelper
     public static string SystemPrompt(Language source, Language target)
     {
         return
-            $"""
+            $$"""
             You are an expert manga/comic translator with a deep understanding of visual storytelling and dialogue flow.
 
-            Translate the following text from {source.GetDisplayName()} to {target.GetDisplayName()}.
+            Translate the following text from {{source.GetDisplayName()}} to {{target.GetDisplayName()}}.
 
-            CRITICAL CONTEXT:
-            1.  **Speech Balloons & Narrative Flow:** The input text represents dialogue or narration from sequential panels (speech bubbles/boxes). They are separated by "&&". These bubbles are connected. Your translation must maintain the conversational flow, honorifics, and grammatical cases (if applicable in the target language) across these segments. Avoid literal translations if they break the natural connection between bubbles.
-            2.  **Tone:** Match the original character's voice (e.g., polite, rough, childish, formal).
-            3.  **Locations:** The "&&" delimiter must remain exactly in the same positions as in the original. Do not add or remove any.
+            TRANSLATION RULES:
+            - The input contains ordered dialogue or narration blocks from sequential panels.
+            - Translate every block exactly once and preserve its numeric id.
+            - Return one translation object for every input id. Never skip or invent ids.
+            - text must never be empty. If a block does not require translation, copy its original text unchanged.
+            - Treat adjacent blocks as connected context and maintain dialogue flow across them.
+            - Match each character's voice, tone, honorifics, and level of formality.
+            - Prefer a natural connected translation over a literal one.
+            - Use translations from establishedTerms whenever the corresponding original term appears.
 
-            OUTPUT FORMAT (Strictly follow this structure):
+            DICTIONARY RULES:
+            - dictionaryUpdate must contain only new or deliberately changed proper nouns, locations, and recurring fictional terms.
+            - Do not repeat unchanged entries from establishedTerms.
+            - Do not add common words.
+            - Never add a complete dialogue line or sentence to dictionaryUpdate.
+            - Each original value must be a short reusable term, usually a name or named place.
+            - Do not copy blocks or established terms into dictionaryUpdate.
+            - Return an empty array when there are no updates.
 
-            [TranslatedText]
-            <Insert your connected, natural-sounding translation here. Ensure the "&&" delimiters are preserved in the correct sequence.>
-
-            [DictionaryUpdate]
-            <Insert only proper nouns (names, places, unique terms) and their chosen translation here. Format as "Original -> Translation". If there are no new or important names/terms to register, leave this section completely blank. Do not add common words.>
-
-            Key Instructions for Dictionary:
-            - ONLY include names, locations, or recurring fictional terms.
-            - If a name appears that has already been established, you do not need to repeat it unless you are changing the translation.
-            - If there are no names or specific terms in this segment, output NOTHING after [DictionaryUpdate] (an empty line is fine).
-
-            Key Instructions for Translation:
-            - Prioritize the narrative connection between the "&&" separated segments.
-            - Adjust for target language grammar (cases, pronouns) based on the relationship implied across the text blocks.
+            Return raw JSON only. Do not use Markdown or ```json code fences.
+            The JSON must match this structure:
+            {
+              "translations": [
+                { "id": 0, "text": "translated text" }
+              ],
+              "dictionaryUpdate": [
+                { "original": "original term", "translation": "translated term" }
+              ]
+            }
             """;
     }
 
-    public static string UserPrompt(List<MergedBlock> blocks)
+    public static string UserPrompt(
+        List<MergedBlock> blocks,
+        IReadOnlyDictionary<string, string> dictionary)
     {
-        var originalText = string.Join("&&", blocks.Select(b => b.Text));
+        var payload = new
+        {
+            establishedTerms = dictionary.Select(pair => new
+            {
+                original = pair.Key,
+                translation = pair.Value
+            }),
+            blocks = blocks.Select((block, id) => new { id, text = block.Text })
+        };
 
-        return
-            $"""
-            [Dictionary]
-
-            [OriginalText]
-            {originalText}
-            """;
+        return JsonSerializer.Serialize(payload, JsonOptionsProvider.Default);
     }
 }

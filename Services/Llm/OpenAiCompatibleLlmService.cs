@@ -35,12 +35,62 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
 
     public async Task<LlmResponse> TranslateAsync(LlmRequest request)
     {
+        string? rawLlmResponse = null;
+
         var body = new
         {
             model = _settings.Connection.Model,
             temperature = _settings.Temperature,
             max_tokens = _settings.MaxTokens,
             stream = false,
+            response_format = new
+            {
+                type = "json_schema",
+                json_schema = new
+                {
+                    name = "translation_response",
+                    strict = true,
+                    schema = new
+                    {
+                        type = "object",
+                        properties = new
+                        {
+                            translations = new
+                            {
+                                type = "array",
+                                items = new
+                                {
+                                    type = "object",
+                                    properties = new
+                                    {
+                                        id = new { type = "integer" },
+                                        text = new { type = "string", minLength = 1 }
+                                    },
+                                    required = new[] { "id", "text" },
+                                    additionalProperties = false
+                                }
+                            },
+                            dictionaryUpdate = new
+                            {
+                                type = "array",
+                                items = new
+                                {
+                                    type = "object",
+                                    properties = new
+                                    {
+                                        original = new { type = "string", minLength = 1 },
+                                        translation = new { type = "string", minLength = 1 }
+                                    },
+                                    required = new[] { "original", "translation" },
+                                    additionalProperties = false
+                                }
+                            }
+                        },
+                        required = new[] { "translations", "dictionaryUpdate" },
+                        additionalProperties = false
+                    }
+                }
+            },
             messages = new[]
             {
                 new { role = "system", content = request.SystemPrompt },
@@ -57,13 +107,13 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
             await EnsureSuccessAsync(response);
 
             using var json = await ReadJsonAsync(response);
-            var content = json.RootElement
+            rawLlmResponse = json.RootElement
                 .GetProperty("choices")[0]
                 .GetProperty("message")
                 .GetProperty("content")
                 .GetString();
 
-            return LlmResponseParser.Parse(content ?? string.Empty);
+            return LlmResponseParser.Parse(rawLlmResponse ?? string.Empty);
         }
         catch (LlmException)
         {
@@ -79,7 +129,18 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         }
         catch (JsonException ex)
         {
-            throw new LlmException(Loc("Llm_Error_Invalid_Json"), false, ex);
+            var message = Loc("Llm_Error_Invalid_Json");
+            if (rawLlmResponse is not null)
+            {
+                message += $"{Environment.NewLine}{Environment.NewLine}";
+                message += Loc("Llm_Debug_Parser_Error", ex.Message);
+                message += $"{Environment.NewLine}{Environment.NewLine}";
+                message += Loc("Llm_Debug_Raw_Response");
+                message += Environment.NewLine;
+                message += LimitDebugOutput(rawLlmResponse);
+            }
+
+            throw new LlmException(message, false, ex);
         }
         catch (InvalidOperationException ex)
         {
@@ -192,6 +253,15 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
     {
         var value = _localization[key];
         return args.Length == 0 ? value : string.Format(value, args);
+    }
+
+    private string LimitDebugOutput(string value)
+    {
+        const int maxLength = 12000;
+        if (value.Length <= maxLength)
+            return value;
+
+        return value[..maxLength] + Environment.NewLine + Loc("Llm_Debug_Response_Truncated");
     }
 
     private static string? ExtractErrorMessage(string responseBody)

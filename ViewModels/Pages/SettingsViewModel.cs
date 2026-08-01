@@ -87,6 +87,9 @@ public partial class SettingsViewModel : ViewModelBase
         LlmModel = settings.Llm.Connection.Model;
         Temperature = settings.Llm.Temperature;
         MaxTokens = settings.Llm.MaxTokens;
+
+        if (!string.IsNullOrWhiteSpace(LlmModel))
+            AvailableLlmModels.Add(LlmModel);
     }
 
     partial void OnLlmBaseUrlChanged(string value)
@@ -169,14 +172,17 @@ public partial class SettingsViewModel : ViewModelBase
         {
             var service = _llmServiceFactory.Create(settings);
             var models = await service.GetAvailableModelsAsync();
+            var savedModel = LlmModel;
 
             AvailableLlmModels.Clear();
             foreach (var model in models)
                 AvailableLlmModels.Add(model);
 
-            LlmModel = AvailableLlmModels.Count > 0
-                ? AvailableLlmModels[0]
-                : string.Empty;
+            LlmModel = AvailableLlmModels.Contains(savedModel)
+                ? savedModel
+                : AvailableLlmModels.Count > 0
+                    ? AvailableLlmModels[0]
+                    : string.Empty;
 
             ConnectionStatus = models.Count == 0
                 ? _localizationService["Llm_Connection_Success_No_Models"]
