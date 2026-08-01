@@ -68,35 +68,11 @@
         <TextBlock Text="{loc:Loc Llm}" FontWeight="Bold"/>
 
         <StackPanel Spacing="8">
-            <TextBlock Text="Шаблон подключения"/>
-            <ComboBox ItemsSource="{Binding AvailableLlmPresets}"
-                      SelectedItem="{Binding LlmPreset}">
-                <ComboBox.Resources>
-                    <converters:LlmConnectionPresetDisplayConverter x:Key="LlmPresetDisplayConverter"/>
-                </ComboBox.Resources>
-                <ComboBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding Converter={StaticResource LlmPresetDisplayConverter}}"/>
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-
-            <TextBlock Text="Базовый адрес API"/>
+            <TextBlock Text="{loc:Loc Llm_Base_Url}"/>
             <TextBox Text="{Binding LlmBaseUrl}"
                      Watermark="http://localhost:11434/v1"/>
 
-            <TextBlock Text="Модель"/>
-            <ComboBox ItemsSource="{Binding AvailableLlmModels}"
-                      SelectedItem="{Binding LlmModel}"
-                      Text="{Binding LlmModel}"
-                      IsEditable="True"/>
-
-            <TextBlock Text="API-ключ (необязательно для локальных сервисов)"/>
-            <TextBox Text="{Binding LlmApiKey}"
-                     PasswordChar="●"
-                     Watermark="Bearer token"/>
-
-            <Button Content="Проверить подключение и загрузить модели"
+            <Button Content="{loc:Loc Llm_Check_Connection}"
                     Command="{Binding TestLlmConnectionCommand}"
                     HorizontalAlignment="Left"/>
 
@@ -109,6 +85,15 @@
                 <TextBlock Text="{Binding ConnectionStatus}"
                            TextWrapping="Wrap"/>
             </Border>
+
+            <TextBlock Text="{loc:Loc Llm_Model}"/>
+            <ComboBox ItemsSource="{Binding AvailableLlmModels}"
+                      SelectedItem="{Binding LlmModel}"/>
+
+            <TextBlock Text="{loc:Loc Llm_Api_Key_Optional}"/>
+            <TextBox Text="{Binding LlmApiKey}"
+                     PasswordChar="●"
+                     Watermark="Bearer token"/>
         </StackPanel>
 
 

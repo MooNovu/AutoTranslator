@@ -19,12 +19,17 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
 {
     private readonly HttpClient _httpClient;
     private readonly LlmSettings _settings;
+    private readonly ILocalizationService _localization;
     private readonly Uri _baseUri;
 
-    public OpenAiCompatibleLlmService(HttpClient httpClient, LlmSettings settings)
+    public OpenAiCompatibleLlmService(
+        HttpClient httpClient,
+        LlmSettings settings,
+        ILocalizationService localization)
     {
         _httpClient = httpClient;
         _settings = settings;
+        _localization = localization;
         _baseUri = CreateBaseUri(settings.Connection.BaseUrl);
     }
 
@@ -66,23 +71,23 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         }
         catch (TaskCanceledException ex)
         {
-            throw new LlmException("Сервис модели не ответил за отведённое время.", true, ex);
+            throw new LlmException(Loc("Llm_Error_Timeout"), true, ex);
         }
         catch (HttpRequestException ex)
         {
-            throw new LlmException($"Не удалось подключиться к сервису модели: {ex.Message}", true, ex);
+            throw new LlmException(Loc("Llm_Error_Connect", ex.Message), true, ex);
         }
         catch (JsonException ex)
         {
-            throw new LlmException("Сервис модели вернул некорректный JSON.", false, ex);
+            throw new LlmException(Loc("Llm_Error_Invalid_Json"), false, ex);
         }
         catch (InvalidOperationException ex)
         {
-            throw new LlmException("Ответ сервиса модели не соответствует OpenAI-compatible API.", false, ex);
+            throw new LlmException(Loc("Llm_Error_Invalid_Response"), false, ex);
         }
         catch (KeyNotFoundException ex)
         {
-            throw new LlmException("В ответе сервиса модели отсутствует текст ответа.", false, ex);
+            throw new LlmException(Loc("Llm_Error_Missing_Content"), false, ex);
         }
     }
 
@@ -97,7 +102,7 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
 
             using var json = await ReadJsonAsync(response);
             if (!json.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
-                throw new LlmException("Сервис не вернул список моделей в формате OpenAI API.", false);
+                throw new LlmException(Loc("Llm_Error_Model_List_Format"), false);
 
             return data.EnumerateArray()
                 .Select(item => item.TryGetProperty("id", out var id) ? id.GetString() : null)
@@ -112,15 +117,15 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         }
         catch (TaskCanceledException ex)
         {
-            throw new LlmException("Сервис модели не ответил за отведённое время.", true, ex);
+            throw new LlmException(Loc("Llm_Error_Timeout"), true, ex);
         }
         catch (HttpRequestException ex)
         {
-            throw new LlmException($"Не удалось подключиться к сервису модели: {ex.Message}", true, ex);
+            throw new LlmException(Loc("Llm_Error_Connect", ex.Message), true, ex);
         }
         catch (JsonException ex)
         {
-            throw new LlmException("Сервис модели вернул некорректный JSON.", false, ex);
+            throw new LlmException(Loc("Llm_Error_Invalid_Json"), false, ex);
         }
     }
 
@@ -137,12 +142,12 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         return request;
     }
 
-    private static Uri CreateBaseUri(string baseUrl)
+    private Uri CreateBaseUri(string baseUrl)
     {
         if (!Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
-            throw new LlmException("Укажите корректный HTTP(S)-адрес API модели.", false);
+            throw new LlmException(Loc("Llm_Error_Invalid_Url"), false);
         }
 
         var normalized = uri.AbsoluteUri.TrimEnd('/');
@@ -159,7 +164,7 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         return await JsonDocument.ParseAsync(stream);
     }
 
-    private static async Task EnsureSuccessAsync(HttpResponseMessage response)
+    private async Task EnsureSuccessAsync(HttpResponseMessage response)
     {
         if (response.IsSuccessStatusCode)
             return;
@@ -168,11 +173,11 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         var details = ExtractErrorMessage(responseBody);
         var message = response.StatusCode switch
         {
-            HttpStatusCode.Unauthorized => "API отклонил ключ доступа (HTTP 401).",
-            HttpStatusCode.Forbidden => "Нет доступа к выбранной модели (HTTP 403).",
-            HttpStatusCode.NotFound => "API-адрес или модель не найдены (HTTP 404). Проверьте базовый URL.",
-            (HttpStatusCode)429 => "Сервис отклонил запрос из-за ограничения частоты или баланса (HTTP 429).",
-            _ => $"Сервис модели вернул HTTP {(int)response.StatusCode} ({response.ReasonPhrase})."
+            HttpStatusCode.Unauthorized => Loc("Llm_Error_Unauthorized"),
+            HttpStatusCode.Forbidden => Loc("Llm_Error_Forbidden"),
+            HttpStatusCode.NotFound => Loc("Llm_Error_Not_Found"),
+            (HttpStatusCode)429 => Loc("Llm_Error_Rate_Limit"),
+            _ => Loc("Llm_Error_Http", (int)response.StatusCode, response.ReasonPhrase ?? string.Empty)
         };
 
         if (!string.IsNullOrWhiteSpace(details))
@@ -181,6 +186,12 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         var canRetry = response.StatusCode == HttpStatusCode.RequestTimeout ||
                        (int)response.StatusCode >= 500;
         throw new LlmException(message, canRetry);
+    }
+
+    private string Loc(string key, params object[] args)
+    {
+        var value = _localization[key];
+        return args.Length == 0 ? value : string.Format(value, args);
     }
 
     private static string? ExtractErrorMessage(string responseBody)

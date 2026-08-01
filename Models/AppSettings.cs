@@ -10,20 +10,12 @@ public enum OcrProvider
     HttpApi,
     TesseractLocal
 }
-[JsonConverter(typeof(JsonStringEnumConverter))]
-public enum LlmConnectionPreset
-{
-    OllamaLocal,
-    OpenAi,
-    Custom
-}
-
 public class AppSettings
 {
     public string ProgramParentFolder { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     [JsonIgnore] public string ProgramFolder => Path.Combine(ProgramParentFolder, "AutoTranslator");
     [JsonIgnore] public string ProjectFolder => Path.Combine(ProgramFolder, "Projects");
-    [JsonIgnore] public string AssetFolder => Path.Combine(ProgramFolder, "Assets");
+    [JsonIgnore] public string AssetFolder => Path.Combine(AppContext.BaseDirectory, "Assets");
     [JsonIgnore] public string LocalizationFolder => Path.Combine(AssetFolder, "Localization");
     [JsonIgnore] public Localizations Localizations { get; set; }
     public Language InterfaceLanguage { get; set; } = Language.Russian;
@@ -76,7 +68,6 @@ public class LlmSettings
 
 public class LlmConnectionSettings
 {
-    public LlmConnectionPreset Preset { get; set; } = LlmConnectionPreset.OllamaLocal;
     public string BaseUrl { get; set; } = "http://localhost:11434/v1";
     public string Model { get; set; } = "gemma3:12b";
     public string ApiKey { get; set; } = string.Empty;

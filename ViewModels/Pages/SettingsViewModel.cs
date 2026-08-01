@@ -36,9 +36,6 @@ public partial class SettingsViewModel : ViewModelBase
     private string? _localOcrModelPath;
 
     [ObservableProperty]
-    private LlmConnectionPreset _llmPreset;
-
-    [ObservableProperty]
     private string _llmBaseUrl;
 
     [ObservableProperty]
@@ -58,7 +55,6 @@ public partial class SettingsViewModel : ViewModelBase
 
     public IEnumerable<Language> AvailableLanguages { get; } = Enum.GetValues<Language>();
     public IEnumerable<OcrProvider> AvailableOcrProviders { get; } = Enum.GetValues<OcrProvider>();
-    public IEnumerable<LlmConnectionPreset> AvailableLlmPresets { get; } = Enum.GetValues<LlmConnectionPreset>();
     public ObservableCollection<string> AvailableLlmModels { get; } = [];
 
     public bool IsHttpOcrSelected => OcrProvider == OcrProvider.HttpApi;
@@ -76,7 +72,7 @@ public partial class SettingsViewModel : ViewModelBase
         _folderPicker = sp.GetRequiredService<IFolderPicker>();
         _llmServiceFactory = sp.GetRequiredService<ILlmServiceFactory>();
 
-        Title = "Настройки";
+        Title = _localizationService["Settings"];
 
         var settings = _settingsService.Settings;
         DefaultProjectsFolder = settings.ProgramParentFolder;
@@ -86,39 +82,28 @@ public partial class SettingsViewModel : ViewModelBase
         OcrApiKey = settings.Ocr.ApiKey;
         LocalOcrModelPath = settings.Ocr.LocalModelPath;
 
-        LlmPreset = settings.Llm.Connection.Preset;
         LlmBaseUrl = settings.Llm.Connection.BaseUrl;
-        LlmModel = settings.Llm.Connection.Model;
         LlmApiKey = settings.Llm.Connection.ApiKey;
+        LlmModel = settings.Llm.Connection.Model;
         Temperature = settings.Llm.Temperature;
         MaxTokens = settings.Llm.MaxTokens;
-
-        if (!string.IsNullOrWhiteSpace(LlmModel))
-            AvailableLlmModels.Add(LlmModel);
     }
 
-    partial void OnLlmPresetChanged(LlmConnectionPreset value)
+    partial void OnLlmBaseUrlChanged(string value)
+    {
+        ResetAvailableModels();
+    }
+
+    partial void OnLlmApiKeyChanged(string value)
+    {
+        ResetAvailableModels();
+    }
+
+    private void ResetAvailableModels()
     {
         ConnectionStatus = null;
-
-        switch (value)
-        {
-            case LlmConnectionPreset.OllamaLocal:
-                LlmBaseUrl = "http://localhost:11434/v1";
-                LlmApiKey = string.Empty;
-                LlmModel = "gemma3:12b";
-                break;
-            case LlmConnectionPreset.OpenAi:
-                LlmBaseUrl = "https://api.openai.com/v1";
-                LlmModel = string.Empty;
-                break;
-            case LlmConnectionPreset.Custom:
-                break;
-        }
-
         AvailableLlmModels.Clear();
-        if (!string.IsNullOrWhiteSpace(LlmModel))
-            AvailableLlmModels.Add(LlmModel);
+        LlmModel = string.Empty;
     }
 
     partial void OnOcrProviderChanged(OcrProvider value)
@@ -159,7 +144,7 @@ public partial class SettingsViewModel : ViewModelBase
             _localizationService.SetLanguage(settings.Localizations.Get(InterfaceLanguage));
             await _settingsService.SaveAsync();
 
-            ShowMessage("Настройки сохранены");
+            ShowMessage(_localizationService["Settings_Saved"]);
             GoBack?.Invoke();
         }
         finally
@@ -178,7 +163,7 @@ public partial class SettingsViewModel : ViewModelBase
         }
 
         IsBusy = true;
-        ConnectionStatus = "Проверка подключения…";
+        ConnectionStatus = _localizationService["Llm_Connection_Checking"];
 
         try
         {
@@ -189,12 +174,13 @@ public partial class SettingsViewModel : ViewModelBase
             foreach (var model in models)
                 AvailableLlmModels.Add(model);
 
-            if (string.IsNullOrWhiteSpace(LlmModel) && AvailableLlmModels.Count > 0)
-                LlmModel = AvailableLlmModels[0];
+            LlmModel = AvailableLlmModels.Count > 0
+                ? AvailableLlmModels[0]
+                : string.Empty;
 
             ConnectionStatus = models.Count == 0
-                ? "Подключение успешно, но сервис не вернул модели."
-                : $"Подключение успешно. Доступно моделей: {models.Count}.";
+                ? _localizationService["Llm_Connection_Success_No_Models"]
+                : Loc("Llm_Connection_Success", models.Count);
         }
         catch (ServiceException ex)
         {
@@ -202,7 +188,7 @@ public partial class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            ConnectionStatus = $"Не удалось проверить подключение: {ex.Message}";
+            ConnectionStatus = Loc("Llm_Error_Connection_Check", ex.Message);
         }
         finally
         {
@@ -242,25 +228,26 @@ public partial class SettingsViewModel : ViewModelBase
         if (!Uri.TryCreate(LlmBaseUrl?.Trim(), UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
-            error = "Укажите корректный базовый HTTP(S)-адрес API.";
+            error = _localizationService["Llm_Error_Invalid_Url"];
             return false;
         }
 
-        if (requireModel && string.IsNullOrWhiteSpace(LlmModel))
+        if (requireModel &&
+            (string.IsNullOrWhiteSpace(LlmModel) || !AvailableLlmModels.Contains(LlmModel)))
         {
-            error = "Укажите модель или загрузите список моделей.";
+            error = _localizationService["Llm_Error_Model_Required"];
             return false;
         }
 
         if (Temperature is < 0 or > 2)
         {
-            error = "Температура должна быть от 0 до 2.";
+            error = _localizationService["Llm_Error_Temperature_Range"];
             return false;
         }
 
         if (MaxTokens <= 0)
         {
-            error = "Максимальное количество токенов должно быть больше нуля.";
+            error = _localizationService["Llm_Error_Max_Tokens"];
             return false;
         }
 
@@ -268,7 +255,6 @@ public partial class SettingsViewModel : ViewModelBase
         {
             Connection = new LlmConnectionSettings
             {
-                Preset = LlmPreset,
                 BaseUrl = LlmBaseUrl.Trim().TrimEnd('/'),
                 Model = LlmModel?.Trim() ?? string.Empty,
                 ApiKey = LlmApiKey?.Trim() ?? string.Empty
@@ -277,5 +263,11 @@ public partial class SettingsViewModel : ViewModelBase
             MaxTokens = MaxTokens
         };
         return true;
+    }
+
+    private string Loc(string key, params object[] args)
+    {
+        var value = _localizationService[key];
+        return args.Length == 0 ? value : string.Format(value, args);
     }
 }

@@ -32,7 +32,10 @@ public class LocalizationService : ILocalizationService
     public void SetLanguage(string languageFilePath)
     {
         if (!File.Exists(languageFilePath))
-            return;
+            languageFilePath = Path.Combine(Path.GetDirectoryName(languageFilePath)!, "English.json");
+
+        if (!File.Exists(languageFilePath))
+            throw new FileNotFoundException("Localization files were not found.", languageFilePath);
 
         var json = File.ReadAllText(languageFilePath);
         _strings = JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonOptionsProvider.Default) ?? [];

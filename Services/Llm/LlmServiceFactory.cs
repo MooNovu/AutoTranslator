@@ -9,6 +9,7 @@ namespace AutoTranslator.Services.Llm;
 public class LlmServiceFactory(IServiceProvider sp) : ILlmServiceFactory
 {
     private readonly ISettingsService _settings = sp.GetRequiredService<ISettingsService>();
+    private readonly ILocalizationService _localization = sp.GetRequiredService<ILocalizationService>();
     private readonly IHttpClientFactory _httpClientFactory = sp.GetRequiredService<IHttpClientFactory>();
 
     public ILlmService Create()
@@ -19,6 +20,6 @@ public class LlmServiceFactory(IServiceProvider sp) : ILlmServiceFactory
     public ILlmService Create(LlmSettings settings)
     {
         var httpClient = _httpClientFactory.CreateClient("LlmClient");
-        return new OpenAiCompatibleLlmService(httpClient, settings);
+        return new OpenAiCompatibleLlmService(httpClient, settings, _localization);
     }
 }
