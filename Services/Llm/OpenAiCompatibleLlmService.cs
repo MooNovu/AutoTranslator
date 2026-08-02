@@ -11,6 +11,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AutoTranslator.Services.Llm;
@@ -33,7 +34,9 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         _baseUri = CreateBaseUri(settings.Connection.BaseUrl);
     }
 
-    public async Task<LlmResponse> TranslateAsync(LlmRequest request)
+    public async Task<LlmResponse> TranslateAsync(
+        LlmRequest request,
+        CancellationToken cancellationToken = default)
     {
         string? rawLlmResponse = null;
 
@@ -103,10 +106,10 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
 
         try
         {
-            using var response = await _httpClient.SendAsync(httpRequest);
-            await EnsureSuccessAsync(response);
+            using var response = await _httpClient.SendAsync(httpRequest, cancellationToken);
+            await EnsureSuccessAsync(response, cancellationToken);
 
-            using var json = await ReadJsonAsync(response);
+            using var json = await ReadJsonAsync(response, cancellationToken);
             rawLlmResponse = json.RootElement
                 .GetProperty("choices")[0]
                 .GetProperty("message")
@@ -116,6 +119,10 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
             return LlmResponseParser.Parse(rawLlmResponse ?? string.Empty);
         }
         catch (LlmException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -138,9 +145,17 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
                 message += Loc("Llm_Debug_Raw_Response");
                 message += Environment.NewLine;
                 message += LimitDebugOutput(rawLlmResponse);
+
+                if (ex is LlmJsonRepairException repairException)
+                {
+                    message += $"{Environment.NewLine}{Environment.NewLine}";
+                    message += Loc("Llm_Debug_Repaired_Response");
+                    message += Environment.NewLine;
+                    message += LimitDebugOutput(repairException.RepairedJson);
+                }
             }
 
-            throw new LlmException(message, false, ex);
+            throw new LlmException(message, true, ex);
         }
         catch (InvalidOperationException ex)
         {
@@ -152,16 +167,17 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         }
     }
 
-    public async Task<IReadOnlyList<string>> GetAvailableModelsAsync()
+    public async Task<IReadOnlyList<string>> GetAvailableModelsAsync(
+        CancellationToken cancellationToken = default)
     {
         using var request = CreateRequest(HttpMethod.Get, "models");
 
         try
         {
-            using var response = await _httpClient.SendAsync(request);
-            await EnsureSuccessAsync(response);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            await EnsureSuccessAsync(response, cancellationToken);
 
-            using var json = await ReadJsonAsync(response);
+            using var json = await ReadJsonAsync(response, cancellationToken);
             if (!json.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
                 throw new LlmException(Loc("Llm_Error_Model_List_Format"), false);
 
@@ -173,6 +189,10 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
                 .ToArray();
         }
         catch (LlmException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -219,18 +239,22 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         return new Uri(normalized.TrimEnd('/') + "/", UriKind.Absolute);
     }
 
-    private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response)
+    private static async Task<JsonDocument> ReadJsonAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
     {
-        await using var stream = await response.Content.ReadAsStreamAsync();
-        return await JsonDocument.ParseAsync(stream);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
     }
 
-    private async Task EnsureSuccessAsync(HttpResponseMessage response)
+    private async Task EnsureSuccessAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
     {
         if (response.IsSuccessStatusCode)
             return;
 
-        var responseBody = await response.Content.ReadAsStringAsync();
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
         var details = ExtractErrorMessage(responseBody);
         var message = response.StatusCode switch
         {

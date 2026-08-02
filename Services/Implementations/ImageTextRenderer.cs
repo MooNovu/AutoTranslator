@@ -9,6 +9,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace AutoTranslator.Services.Implementations;
 
@@ -17,12 +19,26 @@ public class ImageTextRenderer(ISettingsService settings, ILogger<ImageTextRende
     private readonly ILogger<ImageTextRenderer> _logger = logger;
     private readonly string _fontsFolder = Path.Combine(settings.Settings.AssetFolder, "Fonts");
 
-    public void DrawTextBlocks(
+    public Task DrawTextBlocksAsync(
         string imagePath,
         string outputPath,
         List<MergedBlock> blocks, 
-        string? fontName = null)
+        string? fontName = null,
+        CancellationToken cancellationToken = default)
     {
+        return Task.Run(
+            () => DrawTextBlocks(imagePath, outputPath, blocks, fontName, cancellationToken),
+            cancellationToken);
+    }
+
+    private void DrawTextBlocks(
+        string imagePath,
+        string outputPath,
+        List<MergedBlock> blocks,
+        string? fontName,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
 
         _logger.LogInformation("Starting text rendering for image: {ImagePath}, output: {OutputPath}, blocks count: {BlockCount}", 
             imagePath, outputPath, blocks?.Count ?? 0);
@@ -80,6 +96,7 @@ public class ImageTextRenderer(ISettingsService settings, ILogger<ImageTextRende
                 int renderedCount = 0;
                 foreach (var block in blocks)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (block == null || string.IsNullOrWhiteSpace(block.Text))
                     {
                         _logger.LogDebug("Skipping empty block at index {BlockIndex}", renderedCount);
@@ -97,6 +114,7 @@ public class ImageTextRenderer(ISettingsService settings, ILogger<ImageTextRende
                 _logger.LogDebug("Successfully rendered {RenderedCount} of {TotalCount} text blocks", renderedCount, blocks.Count);
             });
 
+            cancellationToken.ThrowIfCancellationRequested();
             image.SaveAsPng(outputPath);
 
             _logger.LogInformation("Text rendering completed successfully. Output saved to: {OutputPath}", outputPath);

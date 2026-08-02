@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AutoTranslator.Services.Ocr;
@@ -16,7 +17,8 @@ public class HttpOcrService(HttpClient httpClient, string apiUrl, string? apiKey
 
     public async Task<List<OcrWord>> RecognizeAsync(
             string imagePath,
-            string lang = "en")
+            string lang = "en",
+            CancellationToken cancellationToken = default)
     {
         using var content = new MultipartFormDataContent();
 
@@ -34,10 +36,10 @@ public class HttpOcrService(HttpClient httpClient, string apiUrl, string? apiKey
         if (!string.IsNullOrWhiteSpace(_apiKey))
             request.Headers.Add("Authorization", $"Bearer {_apiKey}");
 
-        var response = await _httpClient.SendAsync(request);
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
 
-        var json = await response.Content.ReadAsStringAsync();
+        var json = await response.Content.ReadAsStringAsync(cancellationToken);
 
         var words = new List<OcrWord>();
 

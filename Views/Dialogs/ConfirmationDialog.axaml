@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AutoTranslator.ViewModels.Pages"
+        xmlns:loc="clr-namespace:AutoTranslator.Services.Static"
+        x:Class="AutoTranslator.ConfirmationDialog"
+        x:DataType="vm:ConfirmationDialogViewModel"
+        Width="440"
+        Height="190"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Title="{Binding TitleText}">
+
+    <Grid Margin="20" RowDefinitions="Auto,*,Auto" RowSpacing="15">
+        <TextBlock Text="{Binding TitleText}"
+                   FontSize="16"
+                   FontWeight="Bold"/>
+
+        <TextBlock Grid.Row="1"
+                   Text="{Binding Message}"
+                   TextWrapping="Wrap"/>
+
+        <StackPanel Grid.Row="2"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="10">
+            <Button Content="{loc:Loc Cancel}"
+                    Command="{Binding CancelCommand}"/>
+            <Button Content="{loc:Loc Delete}"
+                    Command="{Binding ConfirmCommand}"/>
+        </StackPanel>
+    </Grid>
+</Window>

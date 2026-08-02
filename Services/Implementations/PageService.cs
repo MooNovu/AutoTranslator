@@ -77,6 +77,35 @@ public class PageService : IPageService
         return true;
     }
 
+    public Task DeletePageAsync(Project project, int chapterNumber, int pageNumber)
+    {
+        var chapterFolder = FindChapter(project, chapterNumber);
+        var pagePrefix = pageNumber.ToString("D3");
+        var files = new[]
+        {
+            $"{pagePrefix}{ProjectHelper.OriginalImageSuffix}{ProjectHelper.ImageExtension}",
+            $"{pagePrefix}{ProjectHelper.CleanedImageSuffix}{ProjectHelper.ImageExtension}",
+            $"{pagePrefix}{ProjectHelper.TranslatedImageSuffix}{ProjectHelper.ImageExtension}",
+            $"{pagePrefix}{ProjectHelper.OcrResultSuffix}.json"
+        };
+
+        foreach (var fileName in files)
+        {
+            var path = Path.Combine(chapterFolder, fileName);
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+
+        foreach (var temporaryFile in Directory.EnumerateFiles(
+                     chapterFolder,
+                     $"{pagePrefix}{ProjectHelper.OcrResultSuffix}.json.*.tmp"))
+        {
+            File.Delete(temporaryFile);
+        }
+
+        return Task.CompletedTask;
+    }
+
     private static string FindChapter(Project project, int number)
     {
         return Directory.GetDirectories(project.FolderPath!)

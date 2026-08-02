@@ -14,6 +14,7 @@ public static class ProjectHelper
     public const string OriginalImageSuffix = "_orig";
     public const string TranslatedImageSuffix = "_done";
     public const string CleanedImageSuffix = "_clean";
+    public const string OcrResultSuffix = "_ocr";
     public const string ImageExtension = ".png";
     public const string ChapterSeparator = "_";
 

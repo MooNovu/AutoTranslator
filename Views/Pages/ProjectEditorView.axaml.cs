@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
+using System;
 
 namespace AutoTranslator;
 
@@ -12,6 +13,14 @@ public partial class ProjectEditorView : Window
     public ProjectEditorView()
     {
         InitializeComponent();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (DataContext is ProjectEditorViewModel vm && vm.IsTranslating)
+            vm.CancelTranslationCommand.Execute(null);
+
+        base.OnClosed(e);
     }
 
     private void OnPageDragOver(object? sender, DragEventArgs e)

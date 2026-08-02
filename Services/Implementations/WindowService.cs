@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using AutoTranslator.ViewModels.Pages;
+using AutoTranslator.Views.Pages;
 
 namespace AutoTranslator.Services.Implementations;
 
@@ -39,6 +40,24 @@ public class WindowService(IServiceProvider serviceProvider) : IWindowService
         };
 
         window.Show();
+    }
+
+    public async Task ReturnToProjectsAsync(object currentViewModel)
+    {
+        var mainViewModel = _serviceProvider.GetRequiredService<MainViewModel>();
+        var mainWindow = new MainWindow
+        {
+            DataContext = mainViewModel
+        };
+
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.MainWindow = mainWindow;
+
+        mainWindow.Show();
+        CloseCurrentWindow(currentViewModel);
+
+        if (mainViewModel.CurrentPage is ProjectSelectionViewModel projectSelection)
+            await projectSelection.OnNavigatedToAsync();
     }
     public async Task<Project?> OpenNewProjectDialogAsync()
     {

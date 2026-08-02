@@ -5,8 +5,10 @@ using AutoTranslator.Services.Exception;
 using AutoTranslator.Services.Interfaces;
 using AutoTranslator.Services.Static;
 using Microsoft.Extensions.Logging;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AutoTranslator.Services.Implementations;
@@ -21,7 +23,10 @@ public class TranslationOrchestrator(
     private readonly ILlmServiceFactory _llmFactory = llmFactory;
     private readonly ILocalizationService _localization = localization;
     private readonly ILogger<TranslationOrchestrator> _logger = logger;
-    public async Task<List<MergedBlock>> RunOcrAsync(string imagePath, Language language = Language.English)
+    public async Task<List<MergedBlock>> RunOcrAsync(
+        string imagePath,
+        Language language = Language.English,
+        CancellationToken cancellationToken = default)
     {
         IOcrService ocrService = _ocrFactory.Create();
 
@@ -29,7 +34,7 @@ public class TranslationOrchestrator(
 
         try
         {
-            var words = await ocrService.RecognizeAsync(imagePath, GetLang(language));
+            var words = await ocrService.RecognizeAsync(imagePath, GetLang(language), cancellationToken);
             _logger.LogDebug("OCR return {Count} words", words.Count);
 
             var realWords = words
@@ -42,6 +47,11 @@ public class TranslationOrchestrator(
 
             return result;
         }
+        catch (OperationCanceledException)
+        {
+            _logger.LogInformation("OCR canceled for {ImagePath}", imagePath);
+            throw;
+        }
         catch (System.Exception ex)
         {
             _logger.LogError(ex, "OCR Error for {ImagePath}", imagePath);
@@ -53,7 +63,8 @@ public class TranslationOrchestrator(
         List<MergedBlock> blocks,
         Language fromLang,
         Language toLang,
-        IReadOnlyDictionary<string, string> dictionary)
+        IReadOnlyDictionary<string, string> dictionary,
+        CancellationToken cancellationToken = default)
     {
         ILlmService llmService = _llmFactory.Create();
 
@@ -67,7 +78,7 @@ public class TranslationOrchestrator(
 
         try
         {
-            LlmResponse response = await llmService.TranslateAsync(request);
+            LlmResponse response = await llmService.TranslateAsync(request, cancellationToken);
 
             var translationsById = response.Translations.ToDictionary(item => item.Id);
             var hasEveryBlock = translationsById.Count == blocks.Count &&
@@ -110,6 +121,11 @@ public class TranslationOrchestrator(
                     entry => entry.Translation,
                     System.StringComparer.OrdinalIgnoreCase)
             };
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogInformation("LLM translation canceled");
+            throw;
         }
         catch (LlmException ex)
         {

@@ -23,7 +23,7 @@ namespace AutoTranslator;
 
 public partial class App : Application
 {
-    private const int ExternalServiceTimeoutSeconds = 120;
+    private const int ExternalServiceTimeoutSeconds = 180;
 
     private IServiceProvider? _serviceProvider;
     public new static App Current => (App)Application.Current!;
@@ -123,6 +123,7 @@ public partial class App : Application
 
 
         services.AddSingleton<IOcrServiceFactory, OcrServiceFactory>();
+        services.AddSingleton<IOcrResultStore, OcrResultStore>();
         services.AddSingleton<ILlmServiceFactory, LlmServiceFactory>();
         services.AddSingleton<IImageTextRenderer, ImageTextRenderer>();
 

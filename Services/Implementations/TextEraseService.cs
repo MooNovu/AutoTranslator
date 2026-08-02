@@ -7,18 +7,24 @@ using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AutoTranslator.Services.Implementations;
 
 public class TextEraseService : ITextEraseService
 {
-    public async Task<string> EraseTextAsync(string imagePath, List<MergedBlock> blocks)
+    public async Task<string> EraseTextAsync(
+        string imagePath,
+        List<MergedBlock> blocks,
+        CancellationToken cancellationToken = default)
     {
-        using var image = await Image.LoadAsync<Rgba32>(imagePath);
+        using var image = await Image.LoadAsync<Rgba32>(imagePath, cancellationToken)
+            .ConfigureAwait(false);
 
         foreach (var block in blocks)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var rect = new Rectangle(
                 block.Bounds.X,
                 block.Bounds.Y,
@@ -35,7 +41,7 @@ public class TextEraseService : ITextEraseService
             ProjectHelper.FromOrigToCleaned(Path.GetFileName(imagePath)));
 
 
-        await image.SaveAsync(outputPath);
+        await image.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
 
         return outputPath;
     }

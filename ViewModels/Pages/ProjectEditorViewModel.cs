@@ -1,4 +1,5 @@
 ﻿using AutoTranslator.Models;
+using AutoTranslator.Models.DTO;
 using AutoTranslator.Services.Exception;
 using AutoTranslator.Services.Implementations;
 using AutoTranslator.Services.Interfaces;
@@ -16,6 +17,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AutoTranslator.ViewModels.Pages;
@@ -24,12 +26,15 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     private readonly IChapterService _chapterService = sp.GetRequiredService<IChapterService>();
     private readonly IPageService _pageService = sp.GetRequiredService<IPageService>();
     private readonly IProjectService _projectService = sp.GetRequiredService<IProjectService>();
+    private readonly IOcrResultStore _ocrResultStore = sp.GetRequiredService<IOcrResultStore>();
+    private readonly IWindowService _windowService = sp.GetRequiredService<IWindowService>();
     private readonly ITextEraseService _textEraseService = sp.GetRequiredService<ITextEraseService>();
     private readonly ITranslationOrchestrator _translationOrchestrator = sp.GetRequiredService<ITranslationOrchestrator>();
 
     private readonly IImageTextRenderer _imageTextRenderer = sp.GetRequiredService<IImageTextRenderer>();
     private readonly IErrorDialogService _errorDialogService = sp.GetRequiredService<IErrorDialogService>();
     private readonly ILocalizationService _localizationService = sp.GetRequiredService<ILocalizationService>();
+    private CancellationTokenSource? _translationCancellation;
 
     [ObservableProperty]
     private bool _isTranslating;
@@ -41,6 +46,9 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     private string _translationStatus = string.Empty;
 
     [ObservableProperty]
+    private bool _forceOcr;
+
+    [ObservableProperty]
     private PageStatus _currentViewMode = PageStatus.Original;
 
 
@@ -49,6 +57,10 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
 
     public ObservableCollection<ChapterInfo> Chapters { get; } = [];
     public ObservableCollection<PageInfo> Pages { get; } = [];
+    public bool HasSelectedPage => SelectedPage is not null;
+    public string TranslateActionText => SelectedPage?.IsTranslated == true
+        ? _localizationService["Retranslate_Page"]
+        : _localizationService["Translate_Page"];
 
     [ObservableProperty]
     private ChapterInfo? _selectedChapter;
@@ -120,29 +132,124 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     [RelayCommand]
     private async Task TranslatePageAsync()
     {
-        if (!CanTranslate())
+        if (!CanTranslate() || IsTranslating)
+            return;
+
+        var context = CreatePipelineContext();
+        if (context is null)
             return;
 
         IsTranslating = true;
+        _translationCancellation = new CancellationTokenSource();
 
         try
         {
-            await ExecuteTranslationAsync();
-        }
-        catch (ServiceException ex)
-        {
-            await HandleServiceExceptionAsync(ex);
-        }
-        catch (Exception ex)
-        {
-            await _errorDialogService.ShowAsync(
-                _localizationService["Error_Unknown_Message"],
-                ex.Message,
-                false);
+            while (true)
+            {
+                try
+                {
+                    await ExecuteTranslationAsync(context, _translationCancellation.Token);
+                    break;
+                }
+                catch (OperationCanceledException) when (_translationCancellation.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (ServiceException ex)
+                {
+                    if (!await _errorDialogService.ShowAsync(
+                            _localizationService["Error_Title"],
+                            ex.Message,
+                            ex.CanRetry))
+                    {
+                        break;
+                    }
+
+                    TranslationStatus = _localizationService["Translation_Status_Retrying"];
+                }
+                catch (Exception ex)
+                {
+                    if (!await _errorDialogService.ShowAsync(
+                            _localizationService["Error_Unknown_Message"],
+                            ex.Message,
+                            true))
+                    {
+                        break;
+                    }
+
+                    TranslationStatus = _localizationService["Translation_Status_Retrying"];
+                }
+            }
         }
         finally
         {
+            _translationCancellation.Dispose();
+            _translationCancellation = null;
             ResetUiState();
+        }
+    }
+
+    [RelayCommand]
+    private void CancelTranslation()
+    {
+        if (!IsTranslating || _translationCancellation is null)
+            return;
+
+        TranslationStatus = _localizationService["Translation_Status_Canceling"];
+        _translationCancellation.Cancel();
+    }
+
+    [RelayCommand]
+    private async Task BackToProjectsAsync()
+    {
+        _translationCancellation?.Cancel();
+        await _windowService.ReturnToProjectsAsync(this);
+    }
+
+    [RelayCommand]
+    private async Task DeleteSelectedPageAsync()
+    {
+        if (IsTranslating || Project is null || SelectedChapter is null || SelectedPage is null)
+            return;
+
+        var dialog = new ConfirmationDialog
+        {
+            DataContext = new ConfirmationDialogViewModel(
+                _localizationService["Delete_Page_Title"],
+                string.Format(_localizationService["Delete_Page_Confirmation"], SelectedPage.Number))
+        };
+
+        var owner = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?
+            .Windows.FirstOrDefault(window => window.DataContext == this);
+        if (owner is null || !await dialog.ShowDialog<bool>(owner))
+            return;
+
+        var page = SelectedPage;
+        var pageIndex = Pages.IndexOf(page);
+
+        try
+        {
+            await _pageService.DeletePageAsync(Project, SelectedChapter.Number, page.Number);
+            await _projectService.SaveProjectAsync(Project);
+
+            CurrentImage?.Dispose();
+            CurrentImage = null;
+            page.OriginalImage?.Dispose();
+            page.TranslatedImage?.Dispose();
+            Pages.Remove(page);
+
+            CurrentViewMode = PageStatus.Original;
+            SelectedPage = Pages.Count == 0
+                ? null
+                : Pages[Math.Min(pageIndex, Pages.Count - 1)];
+        }
+        catch (Exception ex)
+        {
+            LoadPages(SelectedChapter.Number);
+            await _errorDialogService.ShowAsync(
+                _localizationService["Error_Title"],
+                ex.Message,
+                false);
         }
     }
     private bool CanTranslate()
@@ -162,6 +269,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
         if (SelectedChapter == null || SelectedChapter.Number != chapterNumber) return;
 
         UpdatePage(chapterNumber, pageNumber);
+        OnPropertyChanged(nameof(TranslateActionText));
 
         if (SelectedPage?.Number != pageNumber) return;
 
@@ -172,48 +280,111 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
         UpdateCurrentImage();
     }
 
-    private async Task ExecuteTranslationAsync()
+    private TranslationPipelineContext? CreatePipelineContext()
     {
-        if (!CanTranslate()) return;
+        if (!CanTranslate())
+            return null;
 
-        int TranslatingChapterNumber = SelectedChapter!.Number;
-        int TranslatingPageNumber = SelectedPage!.Number;
+        var chapterNumber = SelectedChapter!.Number;
+        var pageNumber = SelectedPage!.Number;
+        var imagePath = _pageService.GetPageImagePath(
+            Project!,
+            chapterNumber,
+            pageNumber,
+            PageStatus.Original);
 
-        var imagePath = _pageService.GetPageImagePath(Project!, TranslatingChapterNumber, TranslatingPageNumber, PageStatus.Original);
+        return imagePath is null
+            ? null
+            : new TranslationPipelineContext(Project!, chapterNumber, pageNumber, imagePath, ForceOcr);
+    }
 
-        if (imagePath == null) return;
+    private async Task ExecuteTranslationAsync(
+        TranslationPipelineContext context,
+        CancellationToken cancellationToken)
+    {
+        if (context.Blocks is null)
+        {
+            TranslationStatus = _localizationService["Translation_Status_Loading_Ocr"];
+            TranslationProgress = 10;
+            if (!context.ForceOcr)
+            {
+                context.Blocks = await _ocrResultStore.LoadAsync(
+                    context.ImagePath,
+                    context.Project.SourceLanguage,
+                    cancellationToken);
+            }
 
-        TranslationStatus = _localizationService["Translation_Status_Recognizing_Text"];
-        TranslationProgress = 10;
-        var blocks = await _translationOrchestrator.RunOcrAsync(imagePath, Project!.SourceLanguage);
+            context.IsOcrPersisted = context.Blocks is not null;
 
-        TranslationStatus = _localizationService["Translation_Status_Erasing_Text"];
+            if (context.Blocks is null)
+            {
+                TranslationStatus = _localizationService["Translation_Status_Recognizing_Text"];
+                context.Blocks = await _translationOrchestrator.RunOcrAsync(
+                    context.ImagePath,
+                    context.Project.SourceLanguage,
+                    cancellationToken);
+            }
+        }
+
+        if (!context.IsOcrPersisted)
+        {
+            TranslationStatus = _localizationService["Translation_Status_Saving_Ocr"];
+            await _ocrResultStore.SaveAsync(
+                context.ImagePath,
+                context.Project.SourceLanguage,
+                context.Blocks,
+                cancellationToken);
+            context.IsOcrPersisted = true;
+        }
+
         TranslationProgress = 30;
-        var cleanedPath = await _textEraseService.EraseTextAsync(imagePath, blocks);
 
-        TranslationStatus = _localizationService["Translation_Status_Translating_Text"];
-        TranslationProgress = 70;
-        var translationResult = await _translationOrchestrator.TranslateBlocksAsync(
-            blocks,
-            Project!.SourceLanguage,
-            Project.TargetLanguage,
-            Project.TranslationDictionary);
+        if (context.Translation is null)
+        {
+            TranslationStatus = _localizationService["Translation_Status_Translating_Text"];
+            TranslationProgress = 45;
+            context.Translation = await _translationOrchestrator.TranslateBlocksAsync(
+                context.Blocks,
+                context.Project.SourceLanguage,
+                context.Project.TargetLanguage,
+                context.Project.TranslationDictionary,
+                cancellationToken);
+        }
 
-        TranslationStatus = _localizationService["Translation_Status_Saving_Result"];
-        TranslationProgress = 95;
-        var donePath = Path.Combine(
-            Path.GetDirectoryName(imagePath)!,
-            ProjectHelper.FromOrigToDone(Path.GetFileName(imagePath)));
+        if (context.CleanedPath is null || !File.Exists(context.CleanedPath))
+        {
+            TranslationStatus = _localizationService["Translation_Status_Erasing_Text"];
+            TranslationProgress = 75;
+            context.CleanedPath = await _textEraseService.EraseTextAsync(
+                context.ImagePath,
+                context.Blocks,
+                cancellationToken);
+        }
 
-        _imageTextRenderer.DrawTextBlocks(cleanedPath, donePath, translationResult.Blocks, Project.FontFileName);
+        if (!context.IsRendered)
+        {
+            TranslationStatus = _localizationService["Translation_Status_Saving_Result"];
+            TranslationProgress = 95;
+            var donePath = Path.Combine(
+                Path.GetDirectoryName(context.ImagePath)!,
+                ProjectHelper.FromOrigToDone(Path.GetFileName(context.ImagePath)));
 
-        ApplyDictionaryUpdate(Project.TranslationDictionary, translationResult.DictionaryUpdate);
-        await _projectService.SaveProjectAsync(Project);
+            await _imageTextRenderer.DrawTextBlocksAsync(
+                context.CleanedPath,
+                donePath,
+                context.Translation.Blocks,
+                context.Project.FontFileName,
+                cancellationToken);
 
-        await Task.Delay(1000);
+            ApplyDictionaryUpdate(
+                context.Project.TranslationDictionary,
+                context.Translation.DictionaryUpdate);
+            await _projectService.SaveProjectAsync(context.Project);
+            context.IsRendered = true;
+        }
 
-        RenderResult(TranslatingChapterNumber, TranslatingPageNumber);
-
+        RenderResult(context.ChapterNumber, context.PageNumber);
+        TranslationProgress = 100;
         TranslationStatus = _localizationService["Translation_Status_Completed"];
     }
 
@@ -229,15 +400,23 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
             dictionary[existingKey ?? pair.Key] = pair.Value;
         }
     }
-    private async Task HandleServiceExceptionAsync(ServiceException ex)
+    private sealed class TranslationPipelineContext(
+        Project project,
+        int chapterNumber,
+        int pageNumber,
+        string imagePath,
+        bool forceOcr)
     {
-        bool retry = await _errorDialogService.ShowAsync(
-            "Ошибка",
-            ex.Message,
-            ex.CanRetry);
-
-        if (retry)
-            await TranslatePageAsync();
+        public Project Project { get; } = project;
+        public int ChapterNumber { get; } = chapterNumber;
+        public int PageNumber { get; } = pageNumber;
+        public string ImagePath { get; } = imagePath;
+        public bool ForceOcr { get; } = forceOcr;
+        public List<MergedBlock>? Blocks { get; set; }
+        public bool IsOcrPersisted { get; set; }
+        public TranslationResult? Translation { get; set; }
+        public string? CleanedPath { get; set; }
+        public bool IsRendered { get; set; }
     }
 
     public void LoadProject(Project project)
@@ -374,6 +553,8 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     }
     partial void OnSelectedPageChanged(PageInfo? value)
     {
+        OnPropertyChanged(nameof(HasSelectedPage));
+        OnPropertyChanged(nameof(TranslateActionText));
         UpdateCurrentImage();
     }
     partial void OnSelectedChapterChanged(ChapterInfo? value) 

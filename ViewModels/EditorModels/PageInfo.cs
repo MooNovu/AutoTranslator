@@ -25,4 +25,9 @@ public partial class PageInfo : ObservableObject
         Number = number;
         IsTranslated = isTranslated;
     }
+
+    partial void OnIsTranslatedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(DisplayName));
+    }
 }
