@@ -45,6 +45,9 @@ public partial class SettingsViewModel : ViewModelBase
     private string _llmApiKey;
 
     [ObservableProperty]
+    private bool _llmSimplifiedMode;
+
+    [ObservableProperty]
     private double _temperature;
 
     [ObservableProperty]
@@ -85,6 +88,7 @@ public partial class SettingsViewModel : ViewModelBase
         LlmBaseUrl = settings.Llm.Connection.BaseUrl;
         LlmApiKey = settings.Llm.Connection.ApiKey;
         LlmModel = settings.Llm.Connection.Model;
+        LlmSimplifiedMode = settings.Llm.SimplifiedMode;
         Temperature = settings.Llm.Temperature;
         MaxTokens = settings.Llm.MaxTokens;
 
@@ -265,6 +269,7 @@ public partial class SettingsViewModel : ViewModelBase
                 Model = LlmModel?.Trim() ?? string.Empty,
                 ApiKey = LlmApiKey?.Trim() ?? string.Empty
             },
+            SimplifiedMode = LlmSimplifiedMode,
             Temperature = Temperature,
             MaxTokens = MaxTokens
         };

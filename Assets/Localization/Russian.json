@@ -41,6 +41,8 @@
   "Llm_Check_Connection": "Проверить подключение",
   "Llm_Model": "Доступная модель",
   "Llm_Api_Key_Optional": "API-ключ (не требуется для локальных сервисов)",
+  "Llm_Simplified_Mode": "Упрощённый режим для небольших моделей",
+  "Llm_Simplified_Mode_Hint": "Использует два коротких запроса: сначала перевод, затем обновление словаря.",
   "Temperature": "Температура",
   "Temperature_Slider_0": "0.0 (Точный)",
   "Temperature_Slider_1": "1.0 (Креативный)",

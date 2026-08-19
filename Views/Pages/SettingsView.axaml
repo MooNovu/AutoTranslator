@@ -94,6 +94,13 @@
             <TextBox Text="{Binding LlmApiKey}"
                      PasswordChar="●"
                      Watermark="Bearer token"/>
+
+            <CheckBox Content="{loc:Loc Llm_Simplified_Mode}"
+                      IsChecked="{Binding LlmSimplifiedMode}"/>
+            <TextBlock Text="{loc:Loc Llm_Simplified_Mode_Hint}"
+                       FontSize="11"
+                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                       TextWrapping="Wrap"/>
         </StackPanel>
 
 

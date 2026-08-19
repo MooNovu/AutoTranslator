@@ -101,4 +101,62 @@ public static class ProjectHelper
 
         return JsonSerializer.Serialize(payload, JsonOptionsProvider.Default);
     }
+
+    public static string SimplifiedTranslationSystemPrompt(
+        Language source,
+        Language target,
+        IReadOnlyDictionary<string, string> dictionary)
+    {
+        var terms = JsonSerializer.Serialize(dictionary, JsonOptionsProvider.Default);
+        return
+            $$"""
+            Translate the text values from {{source.GetDisplayName()}} to {{target.GetDisplayName()}}.
+            1. Return the same translations array and preserve every id.
+            2. Replace only text values; never return empty text.
+            3. Write naturally and apply the established terms below.
+            4. Return valid JSON only.
+            Established terms: {{terms}}
+            """;
+    }
+
+    public static string SimplifiedDictionarySystemPrompt(
+        Language source,
+        Language target,
+        IReadOnlyDictionary<string, string> dictionary)
+    {
+        var terms = JsonSerializer.Serialize(dictionary, JsonOptionsProvider.Default);
+        return
+            $$"""
+            Extract reusable terms translated from {{source.GetDisplayName()}} to {{target.GetDisplayName()}}.
+            1. Add only new names, named places, and recurring fictional terms.
+            2. Never add common words, sentences, punctuation, or established terms.
+            3. Copy spellings from the supplied original and translation pairs.
+            4. Return only valid JSON with dictionaryUpdate; use an empty array when none.
+            Established terms: {{terms}}
+            """;
+    }
+
+    public static string SimplifiedTranslationUserPrompt(List<MergedBlock> blocks)
+    {
+        var payload = new
+        {
+            translations = blocks.Select((block, id) => new { id, text = block.Text })
+        };
+
+        return JsonSerializer.Serialize(payload, JsonOptionsProvider.Default);
+    }
+
+    public static string SimplifiedDictionaryUserPrompt(
+        List<MergedBlock> originalBlocks,
+        IReadOnlyList<MergedBlock> translatedBlocks)
+    {
+        var payload = originalBlocks.Select((block, id) => new
+            {
+                id,
+                original = block.Text,
+                translation = translatedBlocks[id].Text
+            });
+
+        return JsonSerializer.Serialize(payload, JsonOptionsProvider.Default);
+    }
 }

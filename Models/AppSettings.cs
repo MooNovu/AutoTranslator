@@ -62,6 +62,7 @@ public class OcrSettings
 public class LlmSettings
 {
     public LlmConnectionSettings Connection { get; set; } = new();
+    public bool SimplifiedMode { get; set; }
     public double Temperature { get; set; } = 0.2;
     public int MaxTokens { get; set; } = 4096;
 }

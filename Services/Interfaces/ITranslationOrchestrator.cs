@@ -18,5 +18,6 @@ public interface ITranslationOrchestrator
         Language fromLang,
         Language toLang,
         IReadOnlyDictionary<string, string> dictionary,
+        LlmTranslationCheckpoint? checkpoint = null,
         CancellationToken cancellationToken = default);
 }

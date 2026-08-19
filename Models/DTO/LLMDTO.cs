@@ -9,7 +9,16 @@ public class LlmRequest
 {
     public string SystemPrompt { get; set; } = string.Empty;
     public string UserPrompt { get; set; } = string.Empty;
+    public LlmResponseKind ResponseKind { get; set; } = LlmResponseKind.Full;
 }
+
+public enum LlmResponseKind
+{
+    Full,
+    Translations,
+    Dictionary
+}
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public class LlmResponse
 {
@@ -40,6 +49,25 @@ public class LlmDictionaryEntry
 
     [JsonRequired]
     public string Translation { get; set; } = string.Empty;
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public class LlmTranslationsResponse
+{
+    [JsonRequired]
+    public List<LlmTranslation> Translations { get; set; } = [];
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public class LlmDictionaryResponse
+{
+    [JsonRequired]
+    public List<LlmDictionaryEntry> DictionaryUpdate { get; set; } = [];
+}
+
+public class LlmTranslationCheckpoint
+{
+    public List<MergedBlock>? TranslatedBlocks { get; set; }
 }
 
 public class TranslationResult

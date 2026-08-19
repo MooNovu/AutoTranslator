@@ -41,6 +41,8 @@
   "Llm_Check_Connection": "Check connection",
   "Llm_Model": "Available model",
   "Llm_Api_Key_Optional": "API key (not required for local services)",
+  "Llm_Simplified_Mode": "Simplified mode for small models",
+  "Llm_Simplified_Mode_Hint": "Uses two short requests: translation first, then dictionary update.",
   "Temperature": "Temperature",
   "Temperature_Slider_0": "0.0 (Precise)",
   "Temperature_Slider_1": "1.0 (Creative)",

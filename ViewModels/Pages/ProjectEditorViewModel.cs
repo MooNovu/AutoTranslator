@@ -348,6 +348,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                 context.Project.SourceLanguage,
                 context.Project.TargetLanguage,
                 context.Project.TranslationDictionary,
+                context.LlmCheckpoint,
                 cancellationToken);
         }
 
@@ -414,6 +415,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
         public bool ForceOcr { get; } = forceOcr;
         public List<MergedBlock>? Blocks { get; set; }
         public bool IsOcrPersisted { get; set; }
+        public LlmTranslationCheckpoint LlmCheckpoint { get; } = new();
         public TranslationResult? Translation { get; set; }
         public string? CleanedPath { get; set; }
         public bool IsRendered { get; set; }

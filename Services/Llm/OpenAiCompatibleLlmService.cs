@@ -46,54 +46,7 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
             temperature = _settings.Temperature,
             max_tokens = _settings.MaxTokens,
             stream = false,
-            response_format = new
-            {
-                type = "json_schema",
-                json_schema = new
-                {
-                    name = "translation_response",
-                    strict = true,
-                    schema = new
-                    {
-                        type = "object",
-                        properties = new
-                        {
-                            translations = new
-                            {
-                                type = "array",
-                                items = new
-                                {
-                                    type = "object",
-                                    properties = new
-                                    {
-                                        id = new { type = "integer" },
-                                        text = new { type = "string", minLength = 1 }
-                                    },
-                                    required = new[] { "id", "text" },
-                                    additionalProperties = false
-                                }
-                            },
-                            dictionaryUpdate = new
-                            {
-                                type = "array",
-                                items = new
-                                {
-                                    type = "object",
-                                    properties = new
-                                    {
-                                        original = new { type = "string", minLength = 1 },
-                                        translation = new { type = "string", minLength = 1 }
-                                    },
-                                    required = new[] { "original", "translation" },
-                                    additionalProperties = false
-                                }
-                            }
-                        },
-                        required = new[] { "translations", "dictionaryUpdate" },
-                        additionalProperties = false
-                    }
-                }
-            },
+            response_format = CreateResponseFormat(request.ResponseKind),
             messages = new[]
             {
                 new { role = "system", content = request.SystemPrompt },
@@ -116,7 +69,7 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
                 .GetProperty("content")
                 .GetString();
 
-            return LlmResponseParser.Parse(rawLlmResponse ?? string.Empty);
+            return LlmResponseParser.Parse(rawLlmResponse ?? string.Empty, request.ResponseKind);
         }
         catch (LlmException)
         {
@@ -221,6 +174,74 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         }
 
         return request;
+    }
+
+    private static object CreateResponseFormat(LlmResponseKind responseKind)
+    {
+        var properties = new Dictionary<string, object>();
+        var required = new List<string>();
+
+        if (responseKind is LlmResponseKind.Full or LlmResponseKind.Translations)
+        {
+            properties["translations"] = new
+            {
+                type = "array",
+                items = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        id = new { type = "integer" },
+                        text = new { type = "string", minLength = 1 }
+                    },
+                    required = new[] { "id", "text" },
+                    additionalProperties = false
+                }
+            };
+            required.Add("translations");
+        }
+
+        if (responseKind is LlmResponseKind.Full or LlmResponseKind.Dictionary)
+        {
+            properties["dictionaryUpdate"] = new
+            {
+                type = "array",
+                items = new
+                {
+                    type = "object",
+                    properties = new
+                    {
+                        original = new { type = "string", minLength = 1 },
+                        translation = new { type = "string", minLength = 1 }
+                    },
+                    required = new[] { "original", "translation" },
+                    additionalProperties = false
+                }
+            };
+            required.Add("dictionaryUpdate");
+        }
+
+        return new
+        {
+            type = "json_schema",
+            json_schema = new
+            {
+                name = responseKind switch
+                {
+                    LlmResponseKind.Translations => "translation_blocks",
+                    LlmResponseKind.Dictionary => "dictionary_update",
+                    _ => "translation_response"
+                },
+                strict = true,
+                schema = new
+                {
+                    type = "object",
+                    properties,
+                    required,
+                    additionalProperties = false
+                }
+            }
+        };
     }
 
     private Uri CreateBaseUri(string baseUrl)

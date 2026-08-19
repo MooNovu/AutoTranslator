@@ -13,13 +13,18 @@ public static class LlmResponseParser
     private static readonly Regex StringValueStartPattern = new(
         "\"(?:text|original|translation)\"\\s*:\\s*\"",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex StringPropertyPattern = new(
+        "\"(?:text|original|translation)\"\\s*:",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly JsonSerializerOptions ResponseOptions = new(JsonOptionsProvider.Default)
     {
         PropertyNameCaseInsensitive = true
     };
 
-    public static LlmResponse Parse(string raw)
+    public static LlmResponse Parse(
+        string raw,
+        LlmResponseKind responseKind = LlmResponseKind.Full)
     {
         if (string.IsNullOrWhiteSpace(raw))
             throw new JsonException("The LLM returned an empty response.");
@@ -29,7 +34,7 @@ public static class LlmResponseParser
 
         try
         {
-            response = Deserialize(json);
+            response = Deserialize(json, responseKind);
         }
         catch (JsonException originalException)
         {
@@ -39,7 +44,7 @@ public static class LlmResponseParser
 
             try
             {
-                response = Deserialize(repairedJson);
+                response = Deserialize(repairedJson, responseKind);
                 Validate(response);
             }
             catch (JsonException repairedException)
@@ -60,9 +65,24 @@ public static class LlmResponseParser
         return response;
     }
 
-    private static LlmResponse Deserialize(string json) =>
-        JsonSerializer.Deserialize<LlmResponse>(json, ResponseOptions)
-        ?? throw new JsonException("The LLM response is empty.");
+    private static LlmResponse Deserialize(string json, LlmResponseKind responseKind)
+    {
+        return responseKind switch
+        {
+            LlmResponseKind.Translations => new LlmResponse
+            {
+                Translations = JsonSerializer.Deserialize<LlmTranslationsResponse>(json, ResponseOptions)?.Translations
+                    ?? throw new JsonException("The LLM translation response is empty.")
+            },
+            LlmResponseKind.Dictionary => new LlmResponse
+            {
+                DictionaryUpdate = JsonSerializer.Deserialize<LlmDictionaryResponse>(json, ResponseOptions)?.DictionaryUpdate
+                    ?? throw new JsonException("The LLM dictionary response is empty.")
+            },
+            _ => JsonSerializer.Deserialize<LlmResponse>(json, ResponseOptions)
+                 ?? throw new JsonException("The LLM response is empty.")
+        };
+    }
 
     private static void Validate(LlmResponse response)
     {
@@ -157,8 +177,48 @@ public static class LlmResponseParser
                 inString = false;
         }
 
-        var repairedValues = RepairUnescapedValueQuotes(normalizedQuotes.ToString());
+        var repairedStarts = RepairMissingOpeningValueQuotes(normalizedQuotes.ToString());
+        var repairedValues = RepairUnescapedValueQuotes(repairedStarts);
         return RemoveTrailingCommas(repairedValues);
+    }
+
+    private static string RepairMissingOpeningValueQuotes(string json)
+    {
+        var result = new StringBuilder(json.Length);
+        var searchStart = 0;
+
+        while (searchStart < json.Length)
+        {
+            var match = StringPropertyPattern.Match(json, searchStart);
+            if (!match.Success)
+            {
+                result.Append(json, searchStart, json.Length - searchStart);
+                break;
+            }
+
+            var valueStart = SkipWhitespace(json, match.Index + match.Length);
+            if (valueStart >= json.Length || json[valueStart] == '"')
+            {
+                result.Append(json, searchStart, match.Index + match.Length - searchStart);
+                searchStart = match.Index + match.Length;
+                continue;
+            }
+
+            var valueEnd = FindValueClosingQuote(json, valueStart);
+            if (valueEnd < 0)
+            {
+                result.Append(json, searchStart, match.Index + match.Length - searchStart);
+                searchStart = match.Index + match.Length;
+                continue;
+            }
+
+            result.Append(json, searchStart, valueStart - searchStart);
+            result.Append('"');
+            result.Append(json, valueStart, valueEnd - valueStart + 1);
+            searchStart = valueEnd + 1;
+        }
+
+        return result.ToString();
     }
 
     private static string RepairUnescapedValueQuotes(string json)

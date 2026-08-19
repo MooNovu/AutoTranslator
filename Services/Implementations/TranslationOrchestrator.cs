@@ -16,11 +16,13 @@ namespace AutoTranslator.Services.Implementations;
 public class TranslationOrchestrator(
     IOcrServiceFactory ocrFactory,
     ILlmServiceFactory llmFactory,
+    ISettingsService settingsService,
     ILocalizationService localization,
     ILogger<TranslationOrchestrator> logger) : ITranslationOrchestrator
 {
     private readonly IOcrServiceFactory _ocrFactory = ocrFactory;
     private readonly ILlmServiceFactory _llmFactory = llmFactory;
+    private readonly ISettingsService _settingsService = settingsService;
     private readonly ILocalizationService _localization = localization;
     private readonly ILogger<TranslationOrchestrator> _logger = logger;
     public async Task<List<MergedBlock>> RunOcrAsync(
@@ -64,62 +66,62 @@ public class TranslationOrchestrator(
         Language fromLang,
         Language toLang,
         IReadOnlyDictionary<string, string> dictionary,
+        LlmTranslationCheckpoint? checkpoint = null,
         CancellationToken cancellationToken = default)
     {
         ILlmService llmService = _llmFactory.Create();
 
         _logger.LogInformation("Starting translation of {BlockCount} blocks from {FromLang} to {ToLang}", blocks.Count, fromLang, toLang);
 
-        var request = new LlmRequest
-        {
-            SystemPrompt = ProjectHelper.SystemPrompt(fromLang, toLang),
-            UserPrompt = ProjectHelper.UserPrompt(blocks, dictionary)
-        };
-
         try
         {
-            LlmResponse response = await llmService.TranslateAsync(request, cancellationToken);
-
-            var translationsById = response.Translations.ToDictionary(item => item.Id);
-            var hasEveryBlock = translationsById.Count == blocks.Count &&
-                                Enumerable.Range(0, blocks.Count).All(translationsById.ContainsKey);
-
-            if (!hasEveryBlock)
+            if (_settingsService.Settings.Llm.SimplifiedMode)
             {
-                _logger.LogWarning("LLM returned incomplete translation. Expected {ExpectedCount}, got {ActualCount}", 
-                    blocks.Count, response.Translations.Count);
+                checkpoint ??= new LlmTranslationCheckpoint();
+                if (checkpoint.TranslatedBlocks is null)
+                {
+                    var translationRequest = new LlmRequest
+                    {
+                        SystemPrompt = ProjectHelper.SimplifiedTranslationSystemPrompt(fromLang, toLang, dictionary),
+                        UserPrompt = ProjectHelper.SimplifiedTranslationUserPrompt(blocks),
+                        ResponseKind = LlmResponseKind.Translations
+                    };
+                    var translationResponse = await llmService.TranslateAsync(translationRequest, cancellationToken);
+                    checkpoint.TranslatedBlocks = ValidateAndMapTranslations(blocks, translationResponse);
+                }
 
-                var expectedIds = Enumerable.Range(0, blocks.Count).ToArray();
-                var missingIds = expectedIds.Except(translationsById.Keys).ToArray();
-                var unexpectedIds = translationsById.Keys.Except(expectedIds).OrderBy(id => id).ToArray();
-                var missingText = missingIds.Length == 0 ? "—" : string.Join(", ", missingIds);
-                var unexpectedText = unexpectedIds.Length == 0 ? "—" : string.Join(", ", unexpectedIds);
+                var dictionaryRequest = new LlmRequest
+                {
+                    SystemPrompt = ProjectHelper.SimplifiedDictionarySystemPrompt(fromLang, toLang, dictionary),
+                    UserPrompt = ProjectHelper.SimplifiedDictionaryUserPrompt(
+                        blocks,
+                        checkpoint.TranslatedBlocks),
+                    ResponseKind = LlmResponseKind.Dictionary
+                };
+                var dictionaryResponse = await llmService.TranslateAsync(dictionaryRequest, cancellationToken);
 
-                var message = string.Format(
-                                  _localization["Llm_Error_Incomplete_Translation"],
-                                  blocks.Count,
-                                  response.Translations.Count,
-                                  missingText,
-                                  unexpectedText) +
-                              System.Environment.NewLine + System.Environment.NewLine +
-                              _localization["Llm_Debug_Raw_Response"] +
-                              System.Environment.NewLine +
-                              LimitDebugOutput(response.RawContent);
-
-                throw new LlmException(message, true);
+                _logger.LogInformation("Simplified translation completed successfully for {BlockCount} blocks", blocks.Count);
+                return new TranslationResult
+                {
+                    Blocks = checkpoint.TranslatedBlocks,
+                    DictionaryUpdate = ToDictionary(dictionaryResponse.DictionaryUpdate)
+                };
             }
 
-            var translatedBlocks = MapTranslatedBlocks(blocks, translationsById);
+            var request = new LlmRequest
+            {
+                SystemPrompt = ProjectHelper.SystemPrompt(fromLang, toLang),
+                UserPrompt = ProjectHelper.UserPrompt(blocks, dictionary)
+            };
+            var response = await llmService.TranslateAsync(request, cancellationToken);
+            var translatedBlocks = ValidateAndMapTranslations(blocks, response);
 
             _logger.LogInformation("Translation completed successfully for {BlockCount} blocks", translatedBlocks.Count);
 
             return new TranslationResult
             {
                 Blocks = translatedBlocks,
-                DictionaryUpdate = response.DictionaryUpdate.ToDictionary(
-                    entry => entry.Original,
-                    entry => entry.Translation,
-                    System.StringComparer.OrdinalIgnoreCase)
+                DictionaryUpdate = ToDictionary(response.DictionaryUpdate)
             };
         }
         catch (OperationCanceledException)
@@ -138,6 +140,48 @@ public class TranslationOrchestrator(
             throw;
         }
     }
+
+    private List<MergedBlock> ValidateAndMapTranslations(
+        List<MergedBlock> blocks,
+        LlmResponse response)
+    {
+        var translationsById = response.Translations.ToDictionary(item => item.Id);
+        var hasEveryBlock = translationsById.Count == blocks.Count &&
+                            Enumerable.Range(0, blocks.Count).All(translationsById.ContainsKey);
+
+        if (hasEveryBlock)
+            return MapTranslatedBlocks(blocks, translationsById);
+
+        _logger.LogWarning(
+            "LLM returned incomplete translation. Expected {ExpectedCount}, got {ActualCount}",
+            blocks.Count,
+            response.Translations.Count);
+
+        var expectedIds = Enumerable.Range(0, blocks.Count).ToArray();
+        var missingIds = expectedIds.Except(translationsById.Keys).ToArray();
+        var unexpectedIds = translationsById.Keys.Except(expectedIds).OrderBy(id => id).ToArray();
+        var missingText = missingIds.Length == 0 ? "—" : string.Join(", ", missingIds);
+        var unexpectedText = unexpectedIds.Length == 0 ? "—" : string.Join(", ", unexpectedIds);
+
+        var message = string.Format(
+                          _localization["Llm_Error_Incomplete_Translation"],
+                          blocks.Count,
+                          response.Translations.Count,
+                          missingText,
+                          unexpectedText) +
+                      Environment.NewLine + Environment.NewLine +
+                      _localization["Llm_Debug_Raw_Response"] +
+                      Environment.NewLine +
+                      LimitDebugOutput(response.RawContent);
+
+        throw new LlmException(message, true);
+    }
+
+    private static Dictionary<string, string> ToDictionary(IEnumerable<LlmDictionaryEntry> entries) =>
+        entries.ToDictionary(
+            entry => entry.Original,
+            entry => entry.Translation,
+            StringComparer.OrdinalIgnoreCase);
 
     private static List<MergedBlock> MapTranslatedBlocks(
         List<MergedBlock> blocks,
