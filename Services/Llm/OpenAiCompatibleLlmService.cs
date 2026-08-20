@@ -40,19 +40,33 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
     {
         string? rawLlmResponse = null;
 
-        var body = new
+        var body = new Dictionary<string, object?>
         {
-            model = _settings.Connection.Model,
-            temperature = _settings.Temperature,
-            max_tokens = _settings.MaxTokens,
-            stream = false,
-            response_format = CreateResponseFormat(request.ResponseKind),
-            messages = new[]
+            ["model"] = _settings.Connection.Model,
+            ["temperature"] = _settings.Temperature,
+            ["max_tokens"] = _settings.MaxTokens,
+            ["stream"] = false,
+            ["messages"] = new[]
             {
                 new { role = "system", content = request.SystemPrompt },
                 new { role = "user", content = request.UserPrompt }
             }
         };
+
+        if (LlmProviderDetector.IsDeepSeek(_settings.Connection.BaseUrl))
+        {
+            body["thinking"] = new
+            {
+                type = _settings.DeepSeek.ThinkingEnabled ? "enabled" : "disabled"
+            };
+
+            if (_settings.DeepSeek.ThinkingEnabled)
+            {
+                body["reasoning_effort"] = _settings.DeepSeek.ReasoningEffort
+                    .ToString()
+                    .ToLowerInvariant();
+            }
+        }
 
         using var httpRequest = CreateRequest(HttpMethod.Post, "chat/completions");
         httpRequest.Content = JsonContent.Create(body);
@@ -63,13 +77,31 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
             await EnsureSuccessAsync(response, cancellationToken);
 
             using var json = await ReadJsonAsync(response, cancellationToken);
-            rawLlmResponse = json.RootElement
-                .GetProperty("choices")[0]
-                .GetProperty("message")
-                .GetProperty("content")
-                .GetString();
+            var choice = json.RootElement.GetProperty("choices")[0];
+            var message = choice.GetProperty("message");
+            rawLlmResponse = message.TryGetProperty("content", out var content) &&
+                             content.ValueKind == JsonValueKind.String
+                ? content.GetString()
+                : null;
 
-            return LlmResponseParser.Parse(rawLlmResponse ?? string.Empty, request.ResponseKind);
+            if (string.IsNullOrWhiteSpace(rawLlmResponse))
+            {
+                var finishReason = choice.TryGetProperty("finish_reason", out var finishReasonElement)
+                    ? finishReasonElement.GetString() ?? "unknown"
+                    : "unknown";
+                var reasoningCharacters = message.TryGetProperty("reasoning_content", out var reasoningContent) &&
+                                          reasoningContent.ValueKind == JsonValueKind.String
+                    ? reasoningContent.GetString()?.Length ?? 0
+                    : 0;
+                var reasoningTokens = TryGetReasoningTokens(json.RootElement);
+
+                throw new JsonException(
+                    $"The LLM returned an empty response. Finish reason: {finishReason}; " +
+                    $"reasoning tokens: {reasoningTokens?.ToString() ?? "unknown"}; " +
+                    $"reasoning characters: {reasoningCharacters}.");
+            }
+
+            return LlmResponseParser.Parse(rawLlmResponse, request.ResponseKind);
         }
         catch (LlmException)
         {
@@ -90,22 +122,15 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         catch (JsonException ex)
         {
             var message = Loc("Llm_Error_Invalid_Json");
+            message += $"{Environment.NewLine}{Environment.NewLine}";
+            message += Loc("Llm_Debug_Parser_Error", ex.Message);
+
             if (rawLlmResponse is not null)
             {
-                message += $"{Environment.NewLine}{Environment.NewLine}";
-                message += Loc("Llm_Debug_Parser_Error", ex.Message);
                 message += $"{Environment.NewLine}{Environment.NewLine}";
                 message += Loc("Llm_Debug_Raw_Response");
                 message += Environment.NewLine;
                 message += LimitDebugOutput(rawLlmResponse);
-
-                if (ex is LlmJsonRepairException repairException)
-                {
-                    message += $"{Environment.NewLine}{Environment.NewLine}";
-                    message += Loc("Llm_Debug_Repaired_Response");
-                    message += Environment.NewLine;
-                    message += LimitDebugOutput(repairException.RepairedJson);
-                }
             }
 
             throw new LlmException(message, true, ex);
@@ -174,74 +199,6 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         }
 
         return request;
-    }
-
-    private static object CreateResponseFormat(LlmResponseKind responseKind)
-    {
-        var properties = new Dictionary<string, object>();
-        var required = new List<string>();
-
-        if (responseKind is LlmResponseKind.Full or LlmResponseKind.Translations)
-        {
-            properties["translations"] = new
-            {
-                type = "array",
-                items = new
-                {
-                    type = "object",
-                    properties = new
-                    {
-                        id = new { type = "integer" },
-                        text = new { type = "string", minLength = 1 }
-                    },
-                    required = new[] { "id", "text" },
-                    additionalProperties = false
-                }
-            };
-            required.Add("translations");
-        }
-
-        if (responseKind is LlmResponseKind.Full or LlmResponseKind.Dictionary)
-        {
-            properties["dictionaryUpdate"] = new
-            {
-                type = "array",
-                items = new
-                {
-                    type = "object",
-                    properties = new
-                    {
-                        original = new { type = "string", minLength = 1 },
-                        translation = new { type = "string", minLength = 1 }
-                    },
-                    required = new[] { "original", "translation" },
-                    additionalProperties = false
-                }
-            };
-            required.Add("dictionaryUpdate");
-        }
-
-        return new
-        {
-            type = "json_schema",
-            json_schema = new
-            {
-                name = responseKind switch
-                {
-                    LlmResponseKind.Translations => "translation_blocks",
-                    LlmResponseKind.Dictionary => "dictionary_update",
-                    _ => "translation_response"
-                },
-                strict = true,
-                schema = new
-                {
-                    type = "object",
-                    properties,
-                    required,
-                    additionalProperties = false
-                }
-            }
-        };
     }
 
     private Uri CreateBaseUri(string baseUrl)
@@ -333,5 +290,18 @@ public sealed class OpenAiCompatibleLlmService : ILlmService
         const int maxLength = 300;
         var compact = responseBody.ReplaceLineEndings(" ").Trim();
         return compact.Length <= maxLength ? compact : compact[..maxLength] + "…";
+    }
+
+    private static long? TryGetReasoningTokens(JsonElement root)
+    {
+        if (!root.TryGetProperty("usage", out var usage) ||
+            !usage.TryGetProperty("completion_tokens_details", out var details) ||
+            !details.TryGetProperty("reasoning_tokens", out var reasoningTokens) ||
+            !reasoningTokens.TryGetInt64(out var value))
+        {
+            return null;
+        }
+
+        return value;
     }
 }

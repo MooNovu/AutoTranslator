@@ -56,7 +56,7 @@ public static class ProjectHelper
             TRANSLATION RULES:
             - The input contains ordered dialogue or narration blocks from sequential panels.
             - Translate every block exactly once and preserve its numeric id.
-            - Return one translation object for every input id. Never skip or invent ids.
+            - Return one translation object for every input id. Never skip, duplicate, or invent ids.
             - text must never be empty. If a block does not require translation, copy its original text unchanged.
             - Treat adjacent blocks as connected context and maintain dialogue flow across them.
             - Match each character's voice, tone, honorifics, and level of formality.
@@ -69,11 +69,10 @@ public static class ProjectHelper
             - Do not add common words.
             - Never add a complete dialogue line or sentence to dictionaryUpdate.
             - Each original value must be a short reusable term, usually a name or named place.
-            - Do not copy blocks or established terms into dictionaryUpdate.
-            - Return an empty array when there are no updates.
+            - Return an empty dictionaryUpdate array when there are no updates.
 
-            Return raw JSON only. Do not use Markdown or ```json code fences.
-            The JSON must match this structure:
+            OUTPUT FORMAT:
+            Return raw JSON only, without Markdown fences or commentary:
             {
               "translations": [
                 { "id": 0, "text": "translated text" }
@@ -111,10 +110,11 @@ public static class ProjectHelper
         return
             $$"""
             Translate the text values from {{source.GetDisplayName()}} to {{target.GetDisplayName()}}.
-            1. Return the same translations array and preserve every id.
-            2. Replace only text values; never return empty text.
-            3. Write naturally and apply the established terms below.
-            4. Return valid JSON only.
+            Return the same translations array and preserve every numeric id.
+            Replace only text values; never return empty text.
+            Write naturally and apply the established terms below.
+            Return raw JSON only, without Markdown fences or commentary.
+            Expected shape: { "translations": [{ "id": 0, "text": "translated text" }] }
             Established terms: {{terms}}
             """;
     }
@@ -128,10 +128,12 @@ public static class ProjectHelper
         return
             $$"""
             Extract reusable terms translated from {{source.GetDisplayName()}} to {{target.GetDisplayName()}}.
-            1. Add only new names, named places, and recurring fictional terms.
-            2. Never add common words, sentences, punctuation, or established terms.
-            3. Copy spellings from the supplied original and translation pairs.
-            4. Return only valid JSON with dictionaryUpdate; use an empty array when none.
+            Add only new names, named places, and recurring fictional terms.
+            Never add common words, sentences, punctuation, or established terms.
+            Copy spellings from the supplied original and translation pairs.
+            Return raw JSON only, without Markdown fences or commentary.
+            Expected shape: { "dictionaryUpdate": [{ "original": "term", "translation": "translation" }] }
+            Use an empty dictionaryUpdate array when there are no updates.
             Established terms: {{terms}}
             """;
     }
@@ -151,11 +153,11 @@ public static class ProjectHelper
         IReadOnlyList<MergedBlock> translatedBlocks)
     {
         var payload = originalBlocks.Select((block, id) => new
-            {
-                id,
-                original = block.Text,
-                translation = translatedBlocks[id].Text
-            });
+        {
+            id,
+            original = block.Text,
+            translation = translatedBlocks[id].Text
+        });
 
         return JsonSerializer.Serialize(payload, JsonOptionsProvider.Default);
     }

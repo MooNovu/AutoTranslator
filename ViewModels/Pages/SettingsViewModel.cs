@@ -2,6 +2,7 @@ using AutoTranslator.Models;
 using AutoTranslator.Models.Enums;
 using AutoTranslator.Services.Exception;
 using AutoTranslator.Services.Interfaces;
+using AutoTranslator.Services.Static;
 using AutoTranslator.ViewModels.Base;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -48,6 +49,12 @@ public partial class SettingsViewModel : ViewModelBase
     private bool _llmSimplifiedMode;
 
     [ObservableProperty]
+    private bool _llmDeepSeekThinkingEnabled;
+
+    [ObservableProperty]
+    private DeepSeekReasoningEffort _llmDeepSeekReasoningEffort;
+
+    [ObservableProperty]
     private double _temperature;
 
     [ObservableProperty]
@@ -58,10 +65,15 @@ public partial class SettingsViewModel : ViewModelBase
 
     public IEnumerable<Language> AvailableLanguages { get; } = Enum.GetValues<Language>();
     public IEnumerable<OcrProvider> AvailableOcrProviders { get; } = Enum.GetValues<OcrProvider>();
+    public IEnumerable<DeepSeekReasoningEffort> AvailableDeepSeekReasoningEfforts { get; } =
+        Enum.GetValues<DeepSeekReasoningEffort>();
     public ObservableCollection<string> AvailableLlmModels { get; } = [];
 
     public bool IsHttpOcrSelected => OcrProvider == OcrProvider.HttpApi;
     public bool IsLocalOcrSelected => OcrProvider == OcrProvider.TesseractLocal;
+    public bool IsDeepSeekProvider => LlmProviderDetector.IsDeepSeek(LlmBaseUrl);
+    public bool IsDeepSeekReasoningEffortVisible =>
+        IsDeepSeekProvider && LlmDeepSeekThinkingEnabled;
 
     private readonly ISettingsService _settingsService;
     private readonly ILocalizationService _localizationService;
@@ -89,6 +101,8 @@ public partial class SettingsViewModel : ViewModelBase
         LlmApiKey = settings.Llm.Connection.ApiKey;
         LlmModel = settings.Llm.Connection.Model;
         LlmSimplifiedMode = settings.Llm.SimplifiedMode;
+        LlmDeepSeekThinkingEnabled = settings.Llm.DeepSeek.ThinkingEnabled;
+        LlmDeepSeekReasoningEffort = settings.Llm.DeepSeek.ReasoningEffort;
         Temperature = settings.Llm.Temperature;
         MaxTokens = settings.Llm.MaxTokens;
 
@@ -98,7 +112,14 @@ public partial class SettingsViewModel : ViewModelBase
 
     partial void OnLlmBaseUrlChanged(string value)
     {
+        OnPropertyChanged(nameof(IsDeepSeekProvider));
+        OnPropertyChanged(nameof(IsDeepSeekReasoningEffortVisible));
         ResetAvailableModels();
+    }
+
+    partial void OnLlmDeepSeekThinkingEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsDeepSeekReasoningEffortVisible));
     }
 
     partial void OnLlmApiKeyChanged(string value)
@@ -268,6 +289,11 @@ public partial class SettingsViewModel : ViewModelBase
                 BaseUrl = LlmBaseUrl.Trim().TrimEnd('/'),
                 Model = LlmModel?.Trim() ?? string.Empty,
                 ApiKey = LlmApiKey?.Trim() ?? string.Empty
+            },
+            DeepSeek = new DeepSeekLlmSettings
+            {
+                ThinkingEnabled = LlmDeepSeekThinkingEnabled,
+                ReasoningEffort = LlmDeepSeekReasoningEffort
             },
             SimplifiedMode = LlmSimplifiedMode,
             Temperature = Temperature,

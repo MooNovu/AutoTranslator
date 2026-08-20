@@ -118,6 +118,21 @@
                                 <TextBlock Classes="eyebrow" Text="{loc:Loc Llm_Model}"/>
                                 <ComboBox ItemsSource="{Binding AvailableLlmModels}" SelectedItem="{Binding LlmModel}"/>
                             </StackPanel>
+                            <Border Background="{DynamicResource AppSurfaceRaisedBrush}" CornerRadius="9" Padding="12"
+                                    IsVisible="{Binding IsDeepSeekProvider}">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Classes="eyebrow" Text="{loc:Loc Llm_DeepSeek_Settings}"/>
+                                    <CheckBox Content="{loc:Loc Llm_DeepSeek_Thinking}"
+                                              IsChecked="{Binding LlmDeepSeekThinkingEnabled}"/>
+                                    <TextBlock Classes="secondary" Text="{loc:Loc Llm_DeepSeek_Thinking_Hint}"
+                                               FontSize="11" TextWrapping="Wrap" Margin="25,0,0,0"/>
+                                    <StackPanel Spacing="7" IsVisible="{Binding IsDeepSeekReasoningEffortVisible}">
+                                        <TextBlock Classes="eyebrow" Text="{loc:Loc Llm_DeepSeek_Reasoning_Effort}"/>
+                                        <ComboBox ItemsSource="{Binding AvailableDeepSeekReasoningEfforts}"
+                                                  SelectedItem="{Binding LlmDeepSeekReasoningEffort}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
                             <Border Background="{DynamicResource AppSurfaceRaisedBrush}" CornerRadius="9" Padding="12">
                                 <StackPanel Spacing="5">
                                     <CheckBox Content="{loc:Loc Llm_Simplified_Mode}" IsChecked="{Binding LlmSimplifiedMode}"/>

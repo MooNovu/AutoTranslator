@@ -145,8 +145,18 @@ public class TranslationOrchestrator(
         List<MergedBlock> blocks,
         LlmResponse response)
     {
-        var translationsById = response.Translations.ToDictionary(item => item.Id);
-        var hasEveryBlock = translationsById.Count == blocks.Count &&
+        var validTranslations = response.Translations
+            .Where(item => item is not null)
+            .ToList();
+        var translationsById = validTranslations
+            .GroupBy(item => item.Id)
+            .ToDictionary(group => group.Key, group => group.First());
+        var hasDuplicateIds = translationsById.Count != validTranslations.Count;
+        var hasInvalidText = validTranslations.Any(item => string.IsNullOrWhiteSpace(item.Text));
+        var hasEveryBlock = !hasDuplicateIds &&
+                            !hasInvalidText &&
+                            validTranslations.Count == response.Translations.Count &&
+                            translationsById.Count == blocks.Count &&
                             Enumerable.Range(0, blocks.Count).All(translationsById.ContainsKey);
 
         if (hasEveryBlock)
@@ -178,10 +188,16 @@ public class TranslationOrchestrator(
     }
 
     private static Dictionary<string, string> ToDictionary(IEnumerable<LlmDictionaryEntry> entries) =>
-        entries.ToDictionary(
-            entry => entry.Original,
-            entry => entry.Translation,
-            StringComparer.OrdinalIgnoreCase);
+        entries
+            .Where(entry =>
+                entry is not null &&
+                !string.IsNullOrWhiteSpace(entry.Original) &&
+                !string.IsNullOrWhiteSpace(entry.Translation))
+            .GroupBy(entry => entry.Original.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Last().Translation.Trim(),
+                StringComparer.OrdinalIgnoreCase);
 
     private static List<MergedBlock> MapTranslatedBlocks(
         List<MergedBlock> blocks,

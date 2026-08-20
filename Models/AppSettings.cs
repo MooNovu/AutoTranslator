@@ -62,9 +62,16 @@ public class OcrSettings
 public class LlmSettings
 {
     public LlmConnectionSettings Connection { get; set; } = new();
+    public DeepSeekLlmSettings DeepSeek { get; set; } = new();
     public bool SimplifiedMode { get; set; }
     public double Temperature { get; set; } = 0.2;
     public int MaxTokens { get; set; } = 4096;
+}
+
+public class DeepSeekLlmSettings
+{
+    public bool ThinkingEnabled { get; set; }
+    public DeepSeekReasoningEffort ReasoningEffort { get; set; } = DeepSeekReasoningEffort.High;
 }
 
 public class LlmConnectionSettings
