@@ -124,6 +124,7 @@ public partial class App : Application
 
         services.AddSingleton<IOcrServiceFactory, OcrServiceFactory>();
         services.AddSingleton<IOcrResultStore, OcrResultStore>();
+        services.AddSingleton<ITranslationResultStore, TranslationResultStore>();
         services.AddSingleton<ILlmServiceFactory, LlmServiceFactory>();
         services.AddSingleton<IImageTextRenderer, ImageTextRenderer>();
 

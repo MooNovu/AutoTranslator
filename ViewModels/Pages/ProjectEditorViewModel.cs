@@ -27,6 +27,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     private readonly IPageService _pageService = sp.GetRequiredService<IPageService>();
     private readonly IProjectService _projectService = sp.GetRequiredService<IProjectService>();
     private readonly IOcrResultStore _ocrResultStore = sp.GetRequiredService<IOcrResultStore>();
+    private readonly ITranslationResultStore _translationResultStore = sp.GetRequiredService<ITranslationResultStore>();
     private readonly IWindowService _windowService = sp.GetRequiredService<IWindowService>();
     private readonly ITextEraseService _textEraseService = sp.GetRequiredService<ITextEraseService>();
     private readonly ITranslationOrchestrator _translationOrchestrator = sp.GetRequiredService<ITranslationOrchestrator>();
@@ -49,6 +50,9 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     private bool _forceOcr;
 
     [ObservableProperty]
+    private bool _rerenderOnly;
+
+    [ObservableProperty]
     private PageStatus _currentViewMode = PageStatus.Original;
 
     public bool IsOriginalView => CurrentViewMode == PageStatus.Original;
@@ -62,9 +66,12 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     public ObservableCollection<ChapterInfo> Chapters { get; } = [];
     public ObservableCollection<PageInfo> Pages { get; } = [];
     public bool HasSelectedPage => SelectedPage is not null;
-    public string TranslateActionText => SelectedPage?.IsTranslated == true
-        ? _localizationService["Retranslate_Page"]
-        : _localizationService["Translate_Page"];
+    public string TranslateActionText => RerenderOnly
+        ? _localizationService["Rerender_Page"]
+        : SelectedPage?.IsTranslated == true
+            ? _localizationService["Retranslate_Page"]
+            : _localizationService["Translate_Page"];
+    public bool CanRerenderOnly => SelectedPage?.IsTranslated == true;
 
     [ObservableProperty]
     private ChapterInfo? _selectedChapter;
@@ -299,7 +306,13 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
 
         return imagePath is null
             ? null
-            : new TranslationPipelineContext(Project!, chapterNumber, pageNumber, imagePath, ForceOcr);
+            : new TranslationPipelineContext(
+                Project!,
+                chapterNumber,
+                pageNumber,
+                imagePath,
+                ForceOcr,
+                RerenderOnly);
     }
 
     private async Task ExecuteTranslationAsync(
@@ -316,6 +329,12 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                     context.ImagePath,
                     context.Project.SourceLanguage,
                     cancellationToken);
+            }
+
+            if (context.RerenderOnly && context.Blocks is null)
+            {
+                throw new ServiceException(
+                    _localizationService["Rerender_Error_Ocr_Cache_Missing"]);
             }
 
             context.IsOcrPersisted = context.Blocks is not null;
@@ -343,6 +362,29 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
 
         TranslationProgress = 30;
 
+        if (context.Translation is null && context.RerenderOnly)
+        {
+            TranslationStatus = _localizationService["Translation_Status_Loading_Translation"];
+            TranslationProgress = 45;
+            var translatedBlocks = await _translationResultStore.LoadAsync(
+                context.ImagePath,
+                context.Project.SourceLanguage,
+                context.Project.TargetLanguage,
+                context.Blocks,
+                cancellationToken);
+
+            if (translatedBlocks is null)
+            {
+                throw new ServiceException(
+                    _localizationService["Rerender_Error_Translation_Cache_Missing"]);
+            }
+
+            context.Translation = new TranslationResult
+            {
+                Blocks = translatedBlocks
+            };
+        }
+
         if (context.Translation is null)
         {
             TranslationStatus = _localizationService["Translation_Status_Translating_Text"];
@@ -353,6 +395,14 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                 context.Project.TargetLanguage,
                 context.Project.TranslationDictionary,
                 context.LlmCheckpoint,
+                cancellationToken);
+
+            await _translationResultStore.SaveAsync(
+                context.ImagePath,
+                context.Project.SourceLanguage,
+                context.Project.TargetLanguage,
+                context.Blocks,
+                context.Translation.Blocks,
                 cancellationToken);
         }
 
@@ -381,10 +431,13 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                 context.Project.FontFileName,
                 cancellationToken);
 
-            ApplyDictionaryUpdate(
-                context.Project.TranslationDictionary,
-                context.Translation.DictionaryUpdate);
-            await _projectService.SaveProjectAsync(context.Project);
+            if (!context.RerenderOnly)
+            {
+                ApplyDictionaryUpdate(
+                    context.Project.TranslationDictionary,
+                    context.Translation.DictionaryUpdate);
+                await _projectService.SaveProjectAsync(context.Project);
+            }
             context.IsRendered = true;
         }
 
@@ -410,13 +463,15 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
         int chapterNumber,
         int pageNumber,
         string imagePath,
-        bool forceOcr)
+        bool forceOcr,
+        bool rerenderOnly)
     {
         public Project Project { get; } = project;
         public int ChapterNumber { get; } = chapterNumber;
         public int PageNumber { get; } = pageNumber;
         public string ImagePath { get; } = imagePath;
         public bool ForceOcr { get; } = forceOcr;
+        public bool RerenderOnly { get; } = rerenderOnly;
         public List<MergedBlock>? Blocks { get; set; }
         public bool IsOcrPersisted { get; set; }
         public LlmTranslationCheckpoint LlmCheckpoint { get; } = new();
@@ -561,7 +616,24 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     {
         OnPropertyChanged(nameof(HasSelectedPage));
         OnPropertyChanged(nameof(TranslateActionText));
+        OnPropertyChanged(nameof(CanRerenderOnly));
+        if (!CanRerenderOnly)
+            RerenderOnly = false;
         UpdateCurrentImage();
+    }
+
+    partial void OnForceOcrChanged(bool value)
+    {
+        if (value)
+            RerenderOnly = false;
+    }
+
+    partial void OnRerenderOnlyChanged(bool value)
+    {
+        if (value)
+            ForceOcr = false;
+
+        OnPropertyChanged(nameof(TranslateActionText));
     }
     partial void OnCurrentViewModeChanged(PageStatus value)
     {

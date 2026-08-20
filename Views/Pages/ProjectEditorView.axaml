@@ -209,8 +209,12 @@
         <Border Grid.Row="2" Margin="14" Classes="panel" Padding="14,12">
             <Grid>
                 <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !IsTranslating}">
-                    <CheckBox Content="{loc:Loc Force_Ocr}" IsChecked="{Binding ForceOcr}"
-                              VerticalAlignment="Center" IsEnabled="{Binding HasSelectedPage}"/>
+                    <StackPanel Spacing="6" VerticalAlignment="Center">
+                        <CheckBox Content="{loc:Loc Force_Ocr}" IsChecked="{Binding ForceOcr}"
+                                  IsEnabled="{Binding HasSelectedPage}"/>
+                        <CheckBox Content="{loc:Loc Rerender_Only}" IsChecked="{Binding RerenderOnly}"
+                                  IsEnabled="{Binding CanRerenderOnly}"/>
+                    </StackPanel>
                     <Button Grid.Column="1" Classes="primary" MinWidth="210"
                             Content="{Binding TranslateActionText}" Command="{Binding TranslatePageCommand}"
                             IsEnabled="{Binding HasSelectedPage}"/>

@@ -86,7 +86,8 @@ public class PageService : IPageService
             $"{pagePrefix}{ProjectHelper.OriginalImageSuffix}{ProjectHelper.ImageExtension}",
             $"{pagePrefix}{ProjectHelper.CleanedImageSuffix}{ProjectHelper.ImageExtension}",
             $"{pagePrefix}{ProjectHelper.TranslatedImageSuffix}{ProjectHelper.ImageExtension}",
-            $"{pagePrefix}{ProjectHelper.OcrResultSuffix}.json"
+            $"{pagePrefix}{ProjectHelper.OcrResultSuffix}.json",
+            $"{pagePrefix}{ProjectHelper.TranslationResultSuffix}.json"
         };
 
         foreach (var fileName in files)
@@ -98,7 +99,7 @@ public class PageService : IPageService
 
         foreach (var temporaryFile in Directory.EnumerateFiles(
                      chapterFolder,
-                     $"{pagePrefix}{ProjectHelper.OcrResultSuffix}.json.*.tmp"))
+                     $"{pagePrefix}*.json.*.tmp"))
         {
             File.Delete(temporaryFile);
         }
