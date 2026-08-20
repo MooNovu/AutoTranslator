@@ -88,6 +88,51 @@
                     </Grid>
                 </Border>
 
+                <!-- Text erasing -->
+                <Border Classes="panel" Padding="22">
+                    <Grid ColumnDefinitions="170,*">
+                        <StackPanel>
+                            <TextBlock Classes="heading" Text="{loc:Loc Text_Erasing}"/>
+                            <TextBlock Classes="secondary" Text="{loc:Loc Text_Erasing_Hint}" FontSize="12"
+                                       Margin="0,5,20,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="14">
+                            <StackPanel Spacing="7">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Text_Erasing_Method}"/>
+                                <ComboBox ItemsSource="{Binding AvailableTextErasingMethods}"
+                                          SelectedItem="{Binding SelectedTextErasingMethod}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TextErasingMethodOption">
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <Border Background="{DynamicResource AppSurfaceRaisedBrush}" CornerRadius="9" Padding="12"
+                                    IsVisible="{Binding IsOpenCvTextErasingSelected}">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Classes="secondary" Text="{loc:Loc Text_Erasing_OpenCv_Hint}"
+                                               FontSize="11" TextWrapping="Wrap"/>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                        <StackPanel Spacing="7">
+                                            <TextBlock Classes="eyebrow" Text="{loc:Loc Text_Erasing_Mask_Padding}"/>
+                                            <NumericUpDown Minimum="0" Maximum="20" Increment="1"
+                                                           FormatString="0"
+                                                           Value="{Binding InpaintingMaskPadding}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="7">
+                                            <TextBlock Classes="eyebrow" Text="{loc:Loc Text_Erasing_Radius}"/>
+                                            <NumericUpDown Minimum="1" Maximum="20" Increment="1"
+                                                           FormatString="0"
+                                                           Value="{Binding InpaintingRadius}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
                 <!-- Translation model -->
                 <Border Classes="panel" Padding="22">
                     <Grid ColumnDefinitions="170,*">

@@ -22,6 +22,7 @@ public class AppSettings
 
     public OcrSettings Ocr { get; set; } = new();
     public LlmSettings Llm { get; set; } = new();
+    public TextErasingSettings TextErasing { get; set; } = new();
 }
 public readonly struct Localizations(string localizationPath)
 {
@@ -66,6 +67,13 @@ public class LlmSettings
     public bool SimplifiedMode { get; set; }
     public double Temperature { get; set; } = 0.2;
     public int MaxTokens { get; set; } = 4096;
+}
+
+public class TextErasingSettings
+{
+    public TextErasingMethod Method { get; set; } = TextErasingMethod.WhiteFill;
+    public int MaskPadding { get; set; } = 2;
+    public int InpaintRadius { get; set; } = 3;
 }
 
 public class DeepSeekLlmSettings

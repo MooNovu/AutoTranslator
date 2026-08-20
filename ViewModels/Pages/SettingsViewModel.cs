@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace AutoTranslator.ViewModels.Pages;
@@ -61,6 +62,16 @@ public partial class SettingsViewModel : ViewModelBase
     private int _maxTokens;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOpenCvTextErasingSelected))]
+    private TextErasingMethodOption _selectedTextErasingMethod = null!;
+
+    [ObservableProperty]
+    private decimal _inpaintingMaskPadding;
+
+    [ObservableProperty]
+    private decimal _inpaintingRadius;
+
+    [ObservableProperty]
     private string? _connectionStatus;
 
     public IEnumerable<Language> AvailableLanguages { get; } = Enum.GetValues<Language>();
@@ -68,12 +79,16 @@ public partial class SettingsViewModel : ViewModelBase
     public IEnumerable<DeepSeekReasoningEffort> AvailableDeepSeekReasoningEfforts { get; } =
         Enum.GetValues<DeepSeekReasoningEffort>();
     public ObservableCollection<string> AvailableLlmModels { get; } = [];
+    public ObservableCollection<TextErasingMethodOption> AvailableTextErasingMethods { get; } = [];
 
     public bool IsHttpOcrSelected => OcrProvider == OcrProvider.HttpApi;
     public bool IsLocalOcrSelected => OcrProvider == OcrProvider.TesseractLocal;
     public bool IsDeepSeekProvider => LlmProviderDetector.IsDeepSeek(LlmBaseUrl);
     public bool IsDeepSeekReasoningEffortVisible =>
         IsDeepSeekProvider && LlmDeepSeekThinkingEnabled;
+    public bool IsOpenCvTextErasingSelected =>
+        SelectedTextErasingMethod?.Value is TextErasingMethod.OpenCvTelea or
+            TextErasingMethod.OpenCvNavierStokes;
 
     private readonly ISettingsService _settingsService;
     private readonly ILocalizationService _localizationService;
@@ -105,6 +120,9 @@ public partial class SettingsViewModel : ViewModelBase
         LlmDeepSeekReasoningEffort = settings.Llm.DeepSeek.ReasoningEffort;
         Temperature = settings.Llm.Temperature;
         MaxTokens = settings.Llm.MaxTokens;
+        InpaintingMaskPadding = settings.TextErasing.MaskPadding;
+        InpaintingRadius = settings.TextErasing.InpaintRadius;
+        ResetTextErasingMethodOptions(settings.TextErasing.Method);
 
         if (!string.IsNullOrWhiteSpace(LlmModel))
             AvailableLlmModels.Add(LlmModel);
@@ -168,6 +186,12 @@ public partial class SettingsViewModel : ViewModelBase
             settings.Ocr.ApiKey = OcrApiKey;
             settings.Ocr.LocalModelPath = LocalOcrModelPath;
             settings.Llm = llmSettings;
+            settings.TextErasing = new TextErasingSettings
+            {
+                Method = SelectedTextErasingMethod.Value,
+                MaskPadding = decimal.ToInt32(InpaintingMaskPadding),
+                InpaintRadius = decimal.ToInt32(InpaintingRadius)
+            };
 
             _localizationService.SetLanguage(settings.Localizations.Get(InterfaceLanguage));
             await _settingsService.SaveAsync();
@@ -230,6 +254,24 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnInterfaceLanguageChanged(Language value)
     {
         _localizationService.SetLanguage(_settingsService.Settings.Localizations.Get(value));
+        ResetTextErasingMethodOptions(SelectedTextErasingMethod?.Value ?? TextErasingMethod.WhiteFill);
+    }
+
+    private void ResetTextErasingMethodOptions(TextErasingMethod selectedMethod)
+    {
+        AvailableTextErasingMethods.Clear();
+        AvailableTextErasingMethods.Add(new(
+            TextErasingMethod.WhiteFill,
+            _localizationService["Text_Erasing_Method_White_Fill"]));
+        AvailableTextErasingMethods.Add(new(
+            TextErasingMethod.OpenCvTelea,
+            _localizationService["Text_Erasing_Method_OpenCv_Telea"]));
+        AvailableTextErasingMethods.Add(new(
+            TextErasingMethod.OpenCvNavierStokes,
+            _localizationService["Text_Erasing_Method_OpenCv_Navier_Stokes"]));
+
+        SelectedTextErasingMethod = AvailableTextErasingMethods.First(option =>
+            option.Value == selectedMethod);
     }
 
     [RelayCommand]
@@ -308,3 +350,5 @@ public partial class SettingsViewModel : ViewModelBase
         return args.Length == 0 ? value : string.Format(value, args);
     }
 }
+
+public sealed record TextErasingMethodOption(TextErasingMethod Value, string DisplayName);
