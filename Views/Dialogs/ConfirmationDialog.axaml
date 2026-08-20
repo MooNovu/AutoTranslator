@@ -4,29 +4,26 @@
         xmlns:loc="clr-namespace:AutoTranslator.Services.Static"
         x:Class="AutoTranslator.ConfirmationDialog"
         x:DataType="vm:ConfirmationDialogViewModel"
-        Width="440"
-        Height="190"
-        CanResize="False"
-        WindowStartupLocation="CenterOwner"
+        Width="460" Height="245" CanResize="False"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/AppIcon.ico"
         Title="{Binding TitleText}">
-
-    <Grid Margin="20" RowDefinitions="Auto,*,Auto" RowSpacing="15">
-        <TextBlock Text="{Binding TitleText}"
-                   FontSize="16"
-                   FontWeight="Bold"/>
-
-        <TextBlock Grid.Row="1"
-                   Text="{Binding Message}"
-                   TextWrapping="Wrap"/>
-
-        <StackPanel Grid.Row="2"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Right"
-                    Spacing="10">
-            <Button Content="{loc:Loc Cancel}"
-                    Command="{Binding CancelCommand}"/>
-            <Button Content="{loc:Loc Delete}"
-                    Command="{Binding ConfirmCommand}"/>
-        </StackPanel>
+    <Grid RowDefinitions="*,Auto" Margin="24,22,24,0">
+        <Grid ColumnDefinitions="52,*" ColumnSpacing="16">
+            <Border Width="52" Height="52" CornerRadius="15" Background="{DynamicResource AppDangerSoftBrush}">
+                <TextBlock Text="!" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AppDangerBrush}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="9">
+                <TextBlock Classes="heading" Text="{Binding TitleText}"/>
+                <TextBlock Classes="secondary" Text="{Binding Message}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" Margin="-24,0" Padding="24,16" Background="{DynamicResource AppSurfaceBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                <Button Content="{loc:Loc Cancel}" Command="{Binding CancelCommand}"/>
+                <Button Classes="danger" Content="{loc:Loc Delete}" Command="{Binding ConfirmCommand}"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

@@ -1,45 +1,37 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:vm="using:AutoTranslator.ViewModels.Pages"
         xmlns:loc="clr-namespace:AutoTranslator.Services.Static"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d"
-        d:DesignWidth="800"
-        d:DesignHeight="450"
         x:Class="AutoTranslator.ErrorDialog"
         x:DataType="vm:ErrorDialogViewModel"
-        Width="700"
-        Height="500"
-        MinWidth="450"
-        MinHeight="250"
-        CanResize="True"
-        WindowStartupLocation="CenterOwner"
-        Title="ErrorDialog">
-
-    <Grid Margin="20" RowDefinitions="Auto,*,Auto" RowSpacing="15">
-        <TextBlock Text="{Binding TitleText}"
-                   FontSize="16"
-                   FontWeight="Bold"/>
-
-        <TextBox Grid.Row="1"
-                 Text="{Binding Message}"
-                 IsReadOnly="True"
-                 AcceptsReturn="True"
-                 TextWrapping="Wrap"
-                 ScrollViewer.VerticalScrollBarVisibility="Auto"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-
-        <StackPanel Grid.Row="2"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Right"
-                    Spacing="10">
-            <Button Content="OK"
-                    Command="{Binding OkCommand}"/>
-
-            <Button Content="{loc:Loc Retry}"
-                    Command="{Binding RetryCommand}"
-                    IsVisible="{Binding CanRetry}"/>
-        </StackPanel>
+        Width="620" Height="420" MinWidth="480" MinHeight="300"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/AppIcon.ico"
+        Title="{Binding TitleText}">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Grid Margin="24,22" ColumnDefinitions="52,*" ColumnSpacing="16">
+            <Border Width="52" Height="52" CornerRadius="15" Background="{DynamicResource AppDangerSoftBrush}">
+                <TextBlock Text="!" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AppDangerBrush}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                <TextBlock Classes="heading" Text="{Binding TitleText}"/>
+                <TextBlock Classes="secondary" Text="{loc:Loc Error_Details_Hint}"/>
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" Margin="24,0" Classes="panel" Padding="4">
+            <TextBox Text="{Binding Message}" IsReadOnly="True" AcceptsReturn="True"
+                     TextWrapping="Wrap" Background="Transparent" BorderThickness="0" Padding="12"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+        </Border>
+        <Border Grid.Row="2" Margin="0,18,0,0" Padding="24,16"
+                Background="{DynamicResource AppSurfaceBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                <Button Content="{loc:Loc Close}" Command="{Binding OkCommand}"/>
+                <Button Classes="primary" Content="{loc:Loc Retry}" Command="{Binding RetryCommand}"
+                        IsVisible="{Binding CanRetry}"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

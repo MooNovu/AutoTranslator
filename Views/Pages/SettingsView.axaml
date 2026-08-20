@@ -1,172 +1,162 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
-        xmlns:converters="using:AutoTranslator.Models.Enums"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:AutoTranslator.ViewModels.Pages"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:loc="clr-namespace:AutoTranslator.Services.Static"
-        mc:Ignorable="d" d:DesignWidth="500" d:DesignHeight="600"
-        x:Class="AutoTranslator.Views.Pages.SettingsView"
-        x:DataType="vm:SettingsViewModel">
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="using:AutoTranslator.Models.Enums"
+             xmlns:vm="using:AutoTranslator.ViewModels.Pages"
+             xmlns:loc="clr-namespace:AutoTranslator.Services.Static"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="960" d:DesignHeight="680"
+             x:Class="AutoTranslator.Views.Pages.SettingsView"
+             x:DataType="vm:SettingsViewModel">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Spacing="20" Margin="30">
-
-        <TextBlock Text="{loc:Loc Settings}"
-                   FontSize="22"
-                   FontWeight="Bold"/>
-
-        <!-- Язык -->
-    <TextBlock Text="{loc:Loc Interface_Language}" FontWeight="Bold"/>
-    <ComboBox ItemsSource="{Binding AvailableLanguages}"
-              SelectedItem="{Binding InterfaceLanguage}">
-        <ComboBox.Resources>
-            <converters:LanguageDisplayConverter x:Key="LanguageDisplayConverter"/>
-        </ComboBox.Resources>
-        <ComboBox.ItemTemplate>
-            <DataTemplate>
-                <TextBlock Text="{Binding Converter={StaticResource LanguageDisplayConverter}}" />
-            </DataTemplate>
-        </ComboBox.ItemTemplate>
-    
-    </ComboBox>
-
-        <!-- Папка -->
-        <StackPanel Spacing="5">
-            <TextBlock Text="{loc:Loc Program_Folder}"/>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBox Text="{Binding DefaultProjectsFolder}"/>
-                <Button HorizontalAlignment="Right" Content="..."
-                        Command="{Binding SelectProjectsFolderCommand}"
-                        Width="40"/>
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Background="{DynamicResource AppSurfaceBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,0,1"
+                Padding="24,16">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                <Button Classes="icon ghost" Content="←" ToolTip.Tip="{loc:Loc Back}"
+                        Command="{Binding BackCommand}"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Classes="heading" Text="{loc:Loc Settings}"/>
+                    <TextBlock Classes="secondary" Text="{loc:Loc Settings_Subtitle}" FontSize="12"/>
+                </StackPanel>
             </Grid>
-        </StackPanel>
+        </Border>
 
-        <TextBlock Text="{loc:Loc Ocr}" FontWeight="Bold"/>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Width="720" HorizontalAlignment="Center" Margin="28" Spacing="18">
+                <!-- General -->
+                <Border Classes="panel" Padding="22">
+                    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" RowSpacing="18">
+                        <StackPanel>
+                            <TextBlock Classes="heading" Text="{loc:Loc General}"/>
+                            <TextBlock Classes="secondary" Text="{loc:Loc General_Hint}" FontSize="12"
+                                       Margin="0,5,20,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="7">
+                            <TextBlock Classes="eyebrow" Text="{loc:Loc Interface_Language}"/>
+                            <ComboBox ItemsSource="{Binding AvailableLanguages}" SelectedItem="{Binding InterfaceLanguage}">
+                                <ComboBox.Resources><converters:LanguageDisplayConverter x:Key="LanguageDisplayConverter"/></ComboBox.Resources>
+                                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource LanguageDisplayConverter}}"/></DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="7">
+                            <TextBlock Classes="eyebrow" Text="{loc:Loc Program_Folder}"/>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBox Text="{Binding DefaultProjectsFolder}"/>
+                                <Button Grid.Column="1" Classes="icon" Content="▣"
+                                        ToolTip.Tip="{loc:Loc Select_Folder}"
+                                        Command="{Binding SelectProjectsFolderCommand}"/>
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
-        <ComboBox ItemsSource="{Binding AvailableOcrProviders}"
-                  SelectedItem="{Binding OcrProvider}"/>
+                <!-- OCR -->
+                <Border Classes="panel" Padding="22">
+                    <Grid ColumnDefinitions="170,*">
+                        <StackPanel>
+                            <TextBlock Classes="heading" Text="{loc:Loc Ocr}"/>
+                            <TextBlock Classes="secondary" Text="{loc:Loc Ocr_Settings_Hint}" FontSize="12"
+                                       Margin="0,5,20,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="14">
+                            <StackPanel Spacing="7">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Ocr_Provider}"/>
+                                <ComboBox ItemsSource="{Binding AvailableOcrProviders}" SelectedItem="{Binding OcrProvider}"/>
+                            </StackPanel>
+                            <StackPanel IsVisible="{Binding IsHttpOcrSelected}" Spacing="12">
+                                <StackPanel Spacing="7">
+                                    <TextBlock Classes="eyebrow" Text="{loc:Loc Ocr_Api_Url}"/>
+                                    <TextBox Text="{Binding OcrApiUrl}" Watermark="http://localhost:8000"/>
+                                </StackPanel>
+                                <StackPanel Spacing="7">
+                                    <TextBlock Classes="eyebrow" Text="{loc:Loc Ocr_Api_Key}"/>
+                                    <TextBox Text="{Binding OcrApiKey}" PasswordChar="●" Watermark="{loc:Loc Optional}"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel IsVisible="{Binding IsLocalOcrSelected}" Spacing="7">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Local_Ocr_Model_Path}"/>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBox Text="{Binding LocalOcrModelPath}"/>
+                                    <Button Grid.Column="1" Classes="icon" Content="▣"
+                                            ToolTip.Tip="{loc:Loc Select_Folder}"
+                                            Command="{Binding SelectOcrModelPathCommand}"/>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
-        <StackPanel IsVisible="{Binding IsHttpOcrSelected}" Spacing="5">
-            <TextBox Text="{Binding OcrApiUrl}" Watermark="{loc:Loc Ocr_Api_Url}"/>
-            <TextBox Text="{Binding OcrApiKey}" Watermark="{loc:Loc Ocr_Api_Key}"/>
-        </StackPanel>
+                <!-- Translation model -->
+                <Border Classes="panel" Padding="22">
+                    <Grid ColumnDefinitions="170,*">
+                        <StackPanel>
+                            <TextBlock Classes="heading" Text="{loc:Loc Llm}"/>
+                            <TextBlock Classes="secondary" Text="{loc:Loc Llm_Settings_Hint}" FontSize="12"
+                                       Margin="0,5,20,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="14">
+                            <StackPanel Spacing="7">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Llm_Base_Url}"/>
+                                <TextBox Text="{Binding LlmBaseUrl}" Watermark="http://localhost:11434/v1"/>
+                            </StackPanel>
+                            <StackPanel Spacing="7">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Llm_Api_Key_Optional}"/>
+                                <TextBox Text="{Binding LlmApiKey}" PasswordChar="●" Watermark="Bearer token"/>
+                            </StackPanel>
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                <Button Content="{loc:Loc Llm_Check_Connection}"
+                                        Command="{Binding TestLlmConnectionCommand}" IsEnabled="{Binding !IsBusy}"/>
+                                <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center"
+                                        IsVisible="{Binding ConnectionStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                    <TextBlock Text="{Binding ConnectionStatus}" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource AppTextSecondaryBrush}" FontSize="12"/>
+                                </Border>
+                            </Grid>
+                            <StackPanel Spacing="7">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Llm_Model}"/>
+                                <ComboBox ItemsSource="{Binding AvailableLlmModels}" SelectedItem="{Binding LlmModel}"/>
+                            </StackPanel>
+                            <Border Background="{DynamicResource AppSurfaceRaisedBrush}" CornerRadius="9" Padding="12">
+                                <StackPanel Spacing="5">
+                                    <CheckBox Content="{loc:Loc Llm_Simplified_Mode}" IsChecked="{Binding LlmSimplifiedMode}"/>
+                                    <TextBlock Classes="secondary" Text="{loc:Loc Llm_Simplified_Mode_Hint}"
+                                               FontSize="11" TextWrapping="Wrap" Margin="25,0,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel Spacing="7">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Classes="eyebrow" Text="{loc:Loc Temperature}" VerticalAlignment="Center"/>
+                                    <Border Grid.Column="1" Classes="badge">
+                                        <TextBlock Text="{Binding Temperature, StringFormat='{}{0:F1}'}"
+                                                   Foreground="{DynamicResource AppAccentHoverBrush}" FontWeight="SemiBold"/>
+                                    </Border>
+                                </Grid>
+                                <Slider Minimum="0" Maximum="1" TickFrequency="0.1" IsSnapToTickEnabled="True"
+                                        Value="{Binding Temperature}"/>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Classes="muted" FontSize="10" Text="{loc:Loc Temperature_Slider_0}"/>
+                                    <TextBlock Grid.Column="1" Classes="muted" FontSize="10" Text="{loc:Loc Temperature_Slider_1}"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Spacing="7">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Max_Tokens}"/>
+                                <TextBox Text="{Binding MaxTokens}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
 
-        <!-- Local OCR -->
-        <StackPanel IsVisible="{Binding IsLocalOcrSelected}" Spacing="5">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBox Text="{Binding LocalOcrModelPath}" 
-                         Watermark="{loc:Loc Local_Ocr_Model_Path}"/>
-                <Button HorizontalAlignment="Right" Content="..."
-                        Command="{Binding SelectOcrModelPathCommand}"
-                        Width="40"/>
-            </Grid>
-        </StackPanel>
-
-
-
-        <TextBlock Text="{loc:Loc Llm}" FontWeight="Bold"/>
-
-        <StackPanel Spacing="8">
-            <TextBlock Text="{loc:Loc Llm_Base_Url}"/>
-            <TextBox Text="{Binding LlmBaseUrl}"
-                     Watermark="http://localhost:11434/v1"/>
-
-            <Button Content="{loc:Loc Llm_Check_Connection}"
-                    Command="{Binding TestLlmConnectionCommand}"
-                    HorizontalAlignment="Left"/>
-
-            <Border Background="#18007ACC"
-                    BorderBrush="{DynamicResource SystemAccentColor}"
-                    BorderThickness="1"
-                    CornerRadius="4"
-                    Padding="10,6"
-                    IsVisible="{Binding ConnectionStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                <TextBlock Text="{Binding ConnectionStatus}"
-                           TextWrapping="Wrap"/>
-            </Border>
-
-            <TextBlock Text="{loc:Loc Llm_Model}"/>
-            <ComboBox ItemsSource="{Binding AvailableLlmModels}"
-                      SelectedItem="{Binding LlmModel}"/>
-
-            <TextBlock Text="{loc:Loc Llm_Api_Key_Optional}"/>
-            <TextBox Text="{Binding LlmApiKey}"
-                     PasswordChar="●"
-                     Watermark="Bearer token"/>
-
-            <CheckBox Content="{loc:Loc Llm_Simplified_Mode}"
-                      IsChecked="{Binding LlmSimplifiedMode}"/>
-            <TextBlock Text="{loc:Loc Llm_Simplified_Mode_Hint}"
-                       FontSize="11"
-                       Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                       TextWrapping="Wrap"/>
-        </StackPanel>
-
-
-        <StackPanel>
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-        
-                <TextBlock Grid.Column="0" 
-                           Text="{loc:Loc Temperature}" 
-                           FontWeight="Bold" 
-                           VerticalAlignment="Center"/>
-        
-                <TextBlock Grid.Column="1" 
-                           Text="{Binding Temperature, StringFormat='{}{0:F1}'}" 
-                           FontWeight="Bold"
-                           Foreground="{DynamicResource SystemAccentColor}"
-                           Margin="10,0,0,0"
-                           VerticalAlignment="Center"/>
-            </Grid>
-    
-            <Slider Minimum="0" Maximum="1" 
-                    TickFrequency="0.1"
-                    IsSnapToTickEnabled="True"
-                    Value="{Binding Temperature}"
-                    Margin="0,5,0,0"/>
-    
-            <!-- Подписи минимального и максимального значения -->
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-        
-                <TextBlock Grid.Column="0" 
-                           Text="{loc:Loc Temperature_Slider_0}" 
-                           FontSize="10" 
-                           Foreground="#666666"/>
-        
-                <TextBlock Grid.Column="2" 
-                           Text="{loc:Loc Temperature_Slider_1}" 
-                           FontSize="10" 
-                           Foreground="#666666"
-                           HorizontalAlignment="Right"/>
-            </Grid>
-        </StackPanel>
-
-        <TextBlock Text="{loc:Loc Max_Tokens}" FontWeight="Bold"/>
-        <TextBox Text="{Binding MaxTokens}"/>
-
-        <!-- Кнопки -->
-        <StackPanel Orientation="Horizontal"
-                    HorizontalAlignment="Right"
-                    Spacing="10"
-                    Margin="0,20,0,0">
-
-            <Button Content="{loc:Loc Back}"
-                    Command="{Binding BackCommand}"/>
-
-            <Button Content="{loc:Loc Save}"
-                    Command="{Binding SaveSettingsCommand}"/>
-        </StackPanel>
-
-    </StackPanel>
-    </ScrollViewer>
+        <Border Grid.Row="2" Background="{DynamicResource AppSurfaceBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,1,0,0" Padding="24,14">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                <Button Content="{loc:Loc Cancel}" Command="{Binding BackCommand}"/>
+                <Button Classes="primary" MinWidth="180" Content="{loc:Loc Save_Settings}"
+                        Command="{Binding SaveSettingsCommand}" IsEnabled="{Binding !IsBusy}"/>
+            </StackPanel>
+        </Border>
+    </Grid>
 </UserControl>

@@ -51,6 +51,10 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     [ObservableProperty]
     private PageStatus _currentViewMode = PageStatus.Original;
 
+    public bool IsOriginalView => CurrentViewMode == PageStatus.Original;
+    public bool IsCleanedView => CurrentViewMode == PageStatus.Cleaned;
+    public bool IsDoneView => CurrentViewMode == PageStatus.Done;
+
 
     [ObservableProperty]
     private Project? _project;
@@ -558,6 +562,12 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
         OnPropertyChanged(nameof(HasSelectedPage));
         OnPropertyChanged(nameof(TranslateActionText));
         UpdateCurrentImage();
+    }
+    partial void OnCurrentViewModeChanged(PageStatus value)
+    {
+        OnPropertyChanged(nameof(IsOriginalView));
+        OnPropertyChanged(nameof(IsCleanedView));
+        OnPropertyChanged(nameof(IsDoneView));
     }
     partial void OnSelectedChapterChanged(ChapterInfo? value) 
     { 

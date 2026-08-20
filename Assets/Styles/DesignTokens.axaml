@@ -1,0 +1,63 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    x:ClassModifier="internal">
+
+    <!--
+        AutoTranslator design tokens.
+        Change the values in this file to recolor the entire application.
+        Views and control styles must reference the named brushes below instead
+        of embedding literal colors.
+    -->
+
+    <Color x:Key="AppBackgroundColor">#111318</Color>
+    <Color x:Key="AppSurfaceColor">#191C23</Color>
+    <Color x:Key="AppSurfaceRaisedColor">#20242D</Color>
+    <Color x:Key="AppSurfaceHoverColor">#292E39</Color>
+    <Color x:Key="AppSurfaceSelectedColor">#302D50</Color>
+    <Color x:Key="AppCanvasColor">#0B0D11</Color>
+    <Color x:Key="AppOverlayColor">#D9111318</Color>
+
+    <Color x:Key="AppBorderColor">#303641</Color>
+    <Color x:Key="AppBorderStrongColor">#444B59</Color>
+    <Color x:Key="AppTextPrimaryColor">#F4F5F7</Color>
+    <Color x:Key="AppTextSecondaryColor">#A5ADBC</Color>
+    <Color x:Key="AppTextMutedColor">#747D8E</Color>
+
+    <Color x:Key="AppAccentColor">#7C6CF2</Color>
+    <Color x:Key="AppAccentHoverColor">#8B7CF6</Color>
+    <Color x:Key="AppAccentPressedColor">#6959DA</Color>
+    <Color x:Key="AppAccentSoftColor">#2D294A</Color>
+
+    <Color x:Key="AppSuccessColor">#49C58A</Color>
+    <Color x:Key="AppSuccessSoftColor">#18382B</Color>
+    <Color x:Key="AppWarningColor">#F1B557</Color>
+    <Color x:Key="AppWarningSoftColor">#3D301C</Color>
+    <Color x:Key="AppDangerColor">#EF6673</Color>
+    <Color x:Key="AppDangerHoverColor">#F47A85</Color>
+    <Color x:Key="AppDangerSoftColor">#43242A</Color>
+
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="{StaticResource AppBackgroundColor}"/>
+    <SolidColorBrush x:Key="AppSurfaceBrush" Color="{StaticResource AppSurfaceColor}"/>
+    <SolidColorBrush x:Key="AppSurfaceRaisedBrush" Color="{StaticResource AppSurfaceRaisedColor}"/>
+    <SolidColorBrush x:Key="AppSurfaceHoverBrush" Color="{StaticResource AppSurfaceHoverColor}"/>
+    <SolidColorBrush x:Key="AppSurfaceSelectedBrush" Color="{StaticResource AppSurfaceSelectedColor}"/>
+    <SolidColorBrush x:Key="AppCanvasBrush" Color="{StaticResource AppCanvasColor}"/>
+    <SolidColorBrush x:Key="AppOverlayBrush" Color="{StaticResource AppOverlayColor}"/>
+    <SolidColorBrush x:Key="AppBorderBrush" Color="{StaticResource AppBorderColor}"/>
+    <SolidColorBrush x:Key="AppBorderStrongBrush" Color="{StaticResource AppBorderStrongColor}"/>
+    <SolidColorBrush x:Key="AppTextPrimaryBrush" Color="{StaticResource AppTextPrimaryColor}"/>
+    <SolidColorBrush x:Key="AppTextSecondaryBrush" Color="{StaticResource AppTextSecondaryColor}"/>
+    <SolidColorBrush x:Key="AppTextMutedBrush" Color="{StaticResource AppTextMutedColor}"/>
+    <SolidColorBrush x:Key="AppAccentBrush" Color="{StaticResource AppAccentColor}"/>
+    <SolidColorBrush x:Key="AppAccentHoverBrush" Color="{StaticResource AppAccentHoverColor}"/>
+    <SolidColorBrush x:Key="AppAccentPressedBrush" Color="{StaticResource AppAccentPressedColor}"/>
+    <SolidColorBrush x:Key="AppAccentSoftBrush" Color="{StaticResource AppAccentSoftColor}"/>
+    <SolidColorBrush x:Key="AppSuccessBrush" Color="{StaticResource AppSuccessColor}"/>
+    <SolidColorBrush x:Key="AppSuccessSoftBrush" Color="{StaticResource AppSuccessSoftColor}"/>
+    <SolidColorBrush x:Key="AppWarningBrush" Color="{StaticResource AppWarningColor}"/>
+    <SolidColorBrush x:Key="AppWarningSoftBrush" Color="{StaticResource AppWarningSoftColor}"/>
+    <SolidColorBrush x:Key="AppDangerBrush" Color="{StaticResource AppDangerColor}"/>
+    <SolidColorBrush x:Key="AppDangerHoverBrush" Color="{StaticResource AppDangerHoverColor}"/>
+    <SolidColorBrush x:Key="AppDangerSoftBrush" Color="{StaticResource AppDangerSoftColor}"/>
+
+</ResourceDictionary>
