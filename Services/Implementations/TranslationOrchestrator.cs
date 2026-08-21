@@ -212,6 +212,7 @@ public class TranslationOrchestrator(
                 Bounds = blocks[i].Bounds,
                 Confidence = blocks[i].Confidence,
                 OriginalBlocks = blocks[i].OriginalBlocks,
+                IsEnabled = blocks[i].IsEnabled,
             };
             result.Add(block);
         }

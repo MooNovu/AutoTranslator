@@ -1,5 +1,6 @@
 ﻿using AutoTranslator.Models;
 using AutoTranslator.Models.DTO;
+using AutoTranslator.Models.Enums;
 using AutoTranslator.Services.Exception;
 using AutoTranslator.Services.Implementations;
 using AutoTranslator.Services.Interfaces;
@@ -47,10 +48,16 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     private string _translationStatus = string.Empty;
 
     [ObservableProperty]
-    private bool _forceOcr;
+    private int _ocrModeIndex = (int)PipelineStageMode.PreferCache;
 
     [ObservableProperty]
-    private bool _rerenderOnly;
+    private int _llmModeIndex = (int)PipelineStageMode.RunAgain;
+
+    [ObservableProperty]
+    private int _inpaintModeIndex = (int)PipelineStageMode.RunAgain;
+
+    [ObservableProperty]
+    private bool _reviewOcrOrder = true;
 
     [ObservableProperty]
     private PageStatus _currentViewMode = PageStatus.Original;
@@ -66,12 +73,9 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     public ObservableCollection<ChapterInfo> Chapters { get; } = [];
     public ObservableCollection<PageInfo> Pages { get; } = [];
     public bool HasSelectedPage => SelectedPage is not null;
-    public string TranslateActionText => RerenderOnly
-        ? _localizationService["Rerender_Page"]
-        : SelectedPage?.IsTranslated == true
+    public string TranslateActionText => SelectedPage?.IsTranslated == true
             ? _localizationService["Retranslate_Page"]
             : _localizationService["Translate_Page"];
-    public bool CanRerenderOnly => SelectedPage?.IsTranslated == true;
 
     [ObservableProperty]
     private ChapterInfo? _selectedChapter;
@@ -311,8 +315,10 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                 chapterNumber,
                 pageNumber,
                 imagePath,
-                ForceOcr,
-                RerenderOnly);
+                (PipelineStageMode)OcrModeIndex,
+                (PipelineStageMode)LlmModeIndex,
+                (PipelineStageMode)InpaintModeIndex,
+                ReviewOcrOrder);
     }
 
     private async Task ExecuteTranslationAsync(
@@ -323,7 +329,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
         {
             TranslationStatus = _localizationService["Translation_Status_Loading_Ocr"];
             TranslationProgress = 10;
-            if (!context.ForceOcr)
+            if (context.OcrMode != PipelineStageMode.RunAgain)
             {
                 context.Blocks = await _ocrResultStore.LoadAsync(
                     context.ImagePath,
@@ -331,13 +337,11 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                     cancellationToken);
             }
 
-            if (context.RerenderOnly && context.Blocks is null)
+            if (context.OcrMode == PipelineStageMode.CacheOnly && context.Blocks is null)
             {
                 throw new ServiceException(
-                    _localizationService["Rerender_Error_Ocr_Cache_Missing"]);
+                    _localizationService["Pipeline_Error_Ocr_Cache_Missing"]);
             }
-
-            context.IsOcrPersisted = context.Blocks is not null;
 
             if (context.Blocks is null)
             {
@@ -346,23 +350,55 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                     context.ImagePath,
                     context.Project.SourceLanguage,
                     cancellationToken);
+                context.IsOcrGenerated = true;
             }
         }
 
-        if (!context.IsOcrPersisted)
+        if (!context.IsOrderProcessed)
         {
-            TranslationStatus = _localizationService["Translation_Status_Saving_Ocr"];
-            await _ocrResultStore.SaveAsync(
-                context.ImagePath,
-                context.Project.SourceLanguage,
-                context.Blocks,
-                cancellationToken);
-            context.IsOcrPersisted = true;
+            if (context.ReviewOcrOrder)
+            {
+                TranslationStatus = _localizationService["Translation_Status_Ordering"];
+                TranslationProgress = 25;
+                var orderViewModel = new OcrOrderDialogViewModel(
+                    context.ImagePath,
+                    context.Blocks,
+                    _localizationService);
+                var owner = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?
+                    .Windows.FirstOrDefault(window => window.DataContext == this);
+                if (owner is null)
+                    return;
+
+                var dialog = new OcrOrderDialog { DataContext = orderViewModel };
+                if (!await dialog.ShowDialog<bool>(owner))
+                    return;
+
+                context.Blocks = orderViewModel.GetOrderedBlocks();
+                context.ShouldSaveOcr = true;
+            }
+
+            if (context.IsOcrGenerated || context.ShouldSaveOcr)
+            {
+                TranslationStatus = _localizationService["Translation_Status_Saving_Ocr"];
+                await _ocrResultStore.SaveAsync(
+                    context.ImagePath,
+                    context.Project.SourceLanguage,
+                    context.Blocks,
+                    cancellationToken);
+            }
+
+            context.Blocks = context.Blocks.Where(block => block.IsEnabled).ToList();
+            context.IsOrderProcessed = true;
         }
 
         TranslationProgress = 30;
 
-        if (context.Translation is null && context.RerenderOnly)
+        if (context.Translation is null && context.Blocks.Count == 0)
+        {
+            context.Translation = new TranslationResult();
+        }
+
+        if (context.Translation is null && context.LlmMode != PipelineStageMode.RunAgain)
         {
             TranslationStatus = _localizationService["Translation_Status_Loading_Translation"];
             TranslationProgress = 45;
@@ -373,16 +409,19 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                 context.Blocks,
                 cancellationToken);
 
-            if (translatedBlocks is null)
+            if (translatedBlocks is null && context.LlmMode == PipelineStageMode.CacheOnly)
             {
                 throw new ServiceException(
-                    _localizationService["Rerender_Error_Translation_Cache_Missing"]);
+                    _localizationService["Pipeline_Error_Translation_Cache_Missing"]);
             }
 
-            context.Translation = new TranslationResult
+            if (translatedBlocks is not null)
             {
-                Blocks = translatedBlocks
-            };
+                context.Translation = new TranslationResult
+                {
+                    Blocks = translatedBlocks
+                };
+            }
         }
 
         if (context.Translation is null)
@@ -396,6 +435,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                 context.Project.TranslationDictionary,
                 context.LlmCheckpoint,
                 cancellationToken);
+            context.IsTranslationGenerated = true;
 
             await _translationResultStore.SaveAsync(
                 context.ImagePath,
@@ -406,7 +446,23 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                 cancellationToken);
         }
 
-        if (context.CleanedPath is null || !File.Exists(context.CleanedPath))
+        var cachedCleanedPath = Path.Combine(
+            Path.GetDirectoryName(context.ImagePath)!,
+            ProjectHelper.FromOrigToCleaned(Path.GetFileName(context.ImagePath)));
+        if (context.CleanedPath is null &&
+            context.InpaintMode != PipelineStageMode.RunAgain &&
+            File.Exists(cachedCleanedPath))
+        {
+            context.CleanedPath = cachedCleanedPath;
+        }
+
+        if (context.CleanedPath is null && context.InpaintMode == PipelineStageMode.CacheOnly)
+        {
+            throw new ServiceException(
+                _localizationService["Pipeline_Error_Inpaint_Cache_Missing"]);
+        }
+
+        if (context.CleanedPath is null || context.InpaintMode == PipelineStageMode.RunAgain)
         {
             TranslationStatus = _localizationService["Translation_Status_Erasing_Text"];
             TranslationProgress = 75;
@@ -416,14 +472,13 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                 cancellationToken);
         }
 
+        var donePath = Path.Combine(
+            Path.GetDirectoryName(context.ImagePath)!,
+            ProjectHelper.FromOrigToDone(Path.GetFileName(context.ImagePath)));
         if (!context.IsRendered)
         {
             TranslationStatus = _localizationService["Translation_Status_Saving_Result"];
             TranslationProgress = 95;
-            var donePath = Path.Combine(
-                Path.GetDirectoryName(context.ImagePath)!,
-                ProjectHelper.FromOrigToDone(Path.GetFileName(context.ImagePath)));
-
             await _imageTextRenderer.DrawTextBlocksAsync(
                 context.CleanedPath,
                 donePath,
@@ -431,7 +486,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                 context.Project.FontFileName,
                 cancellationToken);
 
-            if (!context.RerenderOnly)
+            if (context.IsTranslationGenerated)
             {
                 ApplyDictionaryUpdate(
                     context.Project.TranslationDictionary,
@@ -463,19 +518,26 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
         int chapterNumber,
         int pageNumber,
         string imagePath,
-        bool forceOcr,
-        bool rerenderOnly)
+        PipelineStageMode ocrMode,
+        PipelineStageMode llmMode,
+        PipelineStageMode inpaintMode,
+        bool reviewOcrOrder)
     {
         public Project Project { get; } = project;
         public int ChapterNumber { get; } = chapterNumber;
         public int PageNumber { get; } = pageNumber;
         public string ImagePath { get; } = imagePath;
-        public bool ForceOcr { get; } = forceOcr;
-        public bool RerenderOnly { get; } = rerenderOnly;
+        public PipelineStageMode OcrMode { get; } = ocrMode;
+        public PipelineStageMode LlmMode { get; } = llmMode;
+        public PipelineStageMode InpaintMode { get; } = inpaintMode;
+        public bool ReviewOcrOrder { get; } = reviewOcrOrder;
         public List<MergedBlock>? Blocks { get; set; }
-        public bool IsOcrPersisted { get; set; }
+        public bool IsOcrGenerated { get; set; }
+        public bool ShouldSaveOcr { get; set; }
+        public bool IsOrderProcessed { get; set; }
         public LlmTranslationCheckpoint LlmCheckpoint { get; } = new();
         public TranslationResult? Translation { get; set; }
+        public bool IsTranslationGenerated { get; set; }
         public string? CleanedPath { get; set; }
         public bool IsRendered { get; set; }
     }
@@ -616,24 +678,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     {
         OnPropertyChanged(nameof(HasSelectedPage));
         OnPropertyChanged(nameof(TranslateActionText));
-        OnPropertyChanged(nameof(CanRerenderOnly));
-        if (!CanRerenderOnly)
-            RerenderOnly = false;
         UpdateCurrentImage();
-    }
-
-    partial void OnForceOcrChanged(bool value)
-    {
-        if (value)
-            RerenderOnly = false;
-    }
-
-    partial void OnRerenderOnlyChanged(bool value)
-    {
-        if (value)
-            ForceOcr = false;
-
-        OnPropertyChanged(nameof(TranslateActionText));
     }
     partial void OnCurrentViewModeChanged(PageStatus value)
     {

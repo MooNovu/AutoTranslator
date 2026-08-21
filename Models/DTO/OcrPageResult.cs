@@ -24,6 +24,7 @@ public sealed class OcrBlockData
     public int Height { get; set; }
     public double Confidence { get; set; }
     public List<OcrWord> OriginalBlocks { get; set; } = [];
+    public bool IsEnabled { get; set; } = true;
 
     public static OcrBlockData FromMergedBlock(MergedBlock block)
     {
@@ -35,7 +36,8 @@ public sealed class OcrBlockData
             Width = block.Bounds.Width,
             Height = block.Bounds.Height,
             Confidence = block.Confidence,
-            OriginalBlocks = block.OriginalBlocks
+            OriginalBlocks = block.OriginalBlocks,
+            IsEnabled = block.IsEnabled
         };
     }
 
@@ -46,7 +48,8 @@ public sealed class OcrBlockData
             Text = Text,
             Bounds = new SixLabors.ImageSharp.Rectangle(X, Y, Width, Height),
             Confidence = Confidence,
-            OriginalBlocks = OriginalBlocks ?? []
+            OriginalBlocks = OriginalBlocks ?? [],
+            IsEnabled = IsEnabled
         };
     }
 }

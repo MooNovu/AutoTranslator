@@ -209,12 +209,39 @@
         <Border Grid.Row="2" Margin="14" Classes="panel" Padding="14,12">
             <Grid>
                 <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !IsTranslating}">
-                    <StackPanel Spacing="6" VerticalAlignment="Center">
-                        <CheckBox Content="{loc:Loc Force_Ocr}" IsChecked="{Binding ForceOcr}"
-                                  IsEnabled="{Binding HasSelectedPage}"/>
-                        <CheckBox Content="{loc:Loc Rerender_Only}" IsChecked="{Binding RerenderOnly}"
-                                  IsEnabled="{Binding CanRerenderOnly}"/>
-                    </StackPanel>
+                    <Grid ColumnDefinitions="*,*,*,Auto" ColumnSpacing="10" Margin="0,0,16,0"
+                          IsEnabled="{Binding HasSelectedPage}">
+                        <StackPanel Spacing="5">
+                            <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Ocr}"/>
+                            <ComboBox SelectedIndex="{Binding OcrModeIndex}">
+                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_RunAgain}"/>
+                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_PreferCache}"/>
+                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_CacheOnly}"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="5">
+                            <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Llm}"/>
+                            <ComboBox SelectedIndex="{Binding LlmModeIndex}">
+                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_RunAgain}"/>
+                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_PreferCache}"/>
+                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_CacheOnly}"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="5">
+                            <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Inpaint}"/>
+                            <ComboBox SelectedIndex="{Binding InpaintModeIndex}">
+                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_RunAgain}"/>
+                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_PreferCache}"/>
+                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_CacheOnly}"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Spacing="5">
+                            <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Order}"/>
+                            <CheckBox Content="{loc:Loc Pipeline_Order_Review}"
+                                      IsChecked="{Binding ReviewOcrOrder}"
+                                      VerticalAlignment="Center" Margin="2,5,4,0"/>
+                        </StackPanel>
+                    </Grid>
                     <Button Grid.Column="1" Classes="primary" MinWidth="210"
                             Content="{Binding TranslateActionText}" Command="{Binding TranslatePageCommand}"
                             IsEnabled="{Binding HasSelectedPage}"/>

@@ -1,0 +1,74 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AutoTranslator.ViewModels.Pages"
+        xmlns:loc="clr-namespace:AutoTranslator.Services.Static"
+        x:Class="AutoTranslator.OcrOrderDialog"
+        x:DataType="vm:OcrOrderDialogViewModel"
+        Width="1120" Height="760" MinWidth="820" MinHeight="560"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/AppIcon.ico"
+        Title="{Binding Title}">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Padding="20,16" Background="{DynamicResource AppSurfaceBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,0,1">
+            <StackPanel Spacing="5">
+                <TextBlock Classes="heading" Text="{loc:Loc Ocr_Order_Title}"/>
+                <TextBlock Classes="secondary" Text="{loc:Loc Ocr_Order_Hint}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,320" ColumnSpacing="12" Margin="14">
+            <Border Background="{DynamicResource AppCanvasBrush}" CornerRadius="10"
+                    BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1">
+                <Grid x:Name="PreviewHost" ClipToBounds="True">
+                    <Image x:Name="PreviewImage" Source="{Binding PreviewImage}" Stretch="Uniform" Margin="12"/>
+                    <Canvas x:Name="OverlayCanvas" Margin="12" IsHitTestVisible="True"/>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="1" Classes="panel" Padding="10">
+                <Grid RowDefinitions="Auto,*">
+                    <TextBlock Classes="eyebrow" Margin="6,4,6,10" Text="{loc:Loc Ocr_Order_List}"/>
+                    <ListBox x:Name="BlockList" Grid.Row="1" ItemsSource="{Binding Blocks}"
+                             SelectedItem="{Binding SelectedBlock}"
+                             PointerMoved="OnBlockListPointerMoved"
+                             PointerReleased="OnBlockListPointerReleased"
+                             PointerCaptureLost="OnBlockListPointerCaptureLost"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="24,36,Auto,*" ColumnSpacing="9" Margin="3,5">
+                                    <Border Tag="{Binding}" Width="24" MinHeight="36" Background="Transparent"
+                                            Cursor="SizeAll" ToolTip.Tip="{loc:Loc Ocr_Order_Drag_Hint}"
+                                            PointerPressed="OnDragHandlePointerPressed">
+                                        <TextBlock Text="⠿" FontSize="20"
+                                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Border Grid.Column="1" Width="30" Height="30" CornerRadius="15"
+                                            Background="{DynamicResource AppAccentBrush}">
+                                        <TextBlock Text="{Binding OrderLabel}" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <CheckBox Grid.Column="2" IsChecked="{Binding IsEnabled}"
+                                              ToolTip.Tip="{loc:Loc Ocr_Order_Block_Enabled}"
+                                              VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding Text}" TextWrapping="Wrap"
+                                               MaxHeight="56" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="2" Padding="18,14" Background="{DynamicResource AppSurfaceBrush}"
+                BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                <Button Content="{loc:Loc Cancel}" Click="OnCancelClick"/>
+                <Button Classes="primary" Content="{loc:Loc Continue}" Click="OnContinueClick"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

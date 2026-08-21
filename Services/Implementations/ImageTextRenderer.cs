@@ -46,6 +46,7 @@ public class ImageTextRenderer(ISettingsService settings, ILogger<ImageTextRende
         if (blocks == null || blocks.Count == 0)
         {
             _logger.LogWarning("No text blocks to render");
+            File.Copy(imagePath, outputPath, overwrite: true);
             return;
         }
 

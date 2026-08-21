@@ -106,7 +106,19 @@ public sealed class TranslationResultStore : ITranslationResultStore
 
     private static string CreateOcrSignature(IReadOnlyCollection<MergedBlock> blocks)
     {
-        var storedBlocks = blocks.Select(OcrBlockData.FromMergedBlock).ToList();
+        // Keep the signature independent from editor-only OCR metadata such as IsEnabled.
+        // Disabled blocks are filtered before this method, so order and membership still
+        // invalidate stale translations while caches created before that flag remain valid.
+        var storedBlocks = blocks.Select(block => new
+        {
+            block.Text,
+            X = block.Bounds.X,
+            Y = block.Bounds.Y,
+            Width = block.Bounds.Width,
+            Height = block.Bounds.Height,
+            block.Confidence,
+            block.OriginalBlocks
+        }).ToList();
         var json = JsonSerializer.Serialize(storedBlocks, JsonOptionsProvider.Default);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
     }

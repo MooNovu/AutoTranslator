@@ -22,4 +22,5 @@ public class MergedBlock
     public Rectangle Bounds { get; set; }
     public double Confidence { get; set; }
     public List<OcrWord> OriginalBlocks { get; set; } = [];
+    public bool IsEnabled { get; set; } = true;
 }
