@@ -120,6 +120,8 @@ public partial class App : Application
         services.AddSingleton<IWindowService, WindowService>();
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddSingleton<IFolderPicker, FolderPickerService>();
+        services.AddSingleton<IFilePicker, FilePickerService>();
+        services.AddSingleton<IFontLibraryService, FontLibraryService>();
 
 
         services.AddSingleton<IOcrServiceFactory, OcrServiceFactory>();

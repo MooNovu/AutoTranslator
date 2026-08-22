@@ -16,9 +16,11 @@ public class AppSettings
     [JsonIgnore] public string ProgramFolder => Path.Combine(ProgramParentFolder, "AutoTranslator");
     [JsonIgnore] public string ProjectFolder => Path.Combine(ProgramFolder, "Projects");
     [JsonIgnore] public string AssetFolder => Path.Combine(AppContext.BaseDirectory, "Assets");
+    [JsonIgnore] public string FontsFolder => Path.Combine(AssetFolder, "Fonts");
     [JsonIgnore] public string LocalizationFolder => Path.Combine(AssetFolder, "Localization");
     [JsonIgnore] public Localizations Localizations { get; set; }
     public Language InterfaceLanguage { get; set; } = Language.Russian;
+    public string? DefaultFontFileName { get; set; } = "AnimeAce2.ttf";
 
     public OcrSettings Ocr { get; set; } = new();
     public LlmSettings Llm { get; set; } = new();
@@ -66,7 +68,7 @@ public class LlmSettings
     public DeepSeekLlmSettings DeepSeek { get; set; } = new();
     public bool SimplifiedMode { get; set; }
     public double Temperature { get; set; } = 0.2;
-    public int MaxTokens { get; set; } = 4096;
+    public int MaxTokens { get; set; } = 16384;
 }
 
 public class TextErasingSettings

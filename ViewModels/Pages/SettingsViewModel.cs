@@ -4,6 +4,8 @@ using AutoTranslator.Services.Exception;
 using AutoTranslator.Services.Interfaces;
 using AutoTranslator.Services.Static;
 using AutoTranslator.ViewModels.Base;
+using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,7 +61,14 @@ public partial class SettingsViewModel : ViewModelBase
     private double _temperature;
 
     [ObservableProperty]
-    private int _maxTokens;
+    private MaxTokensOption _selectedMaxTokensOption = null!;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedFont))]
+    private FontLibraryItem? _selectedFont;
+
+    [ObservableProperty]
+    private string? _fontStatus;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOpenCvTextErasingSelected))]
@@ -80,6 +89,11 @@ public partial class SettingsViewModel : ViewModelBase
         Enum.GetValues<DeepSeekReasoningEffort>();
     public ObservableCollection<string> AvailableLlmModels { get; } = [];
     public ObservableCollection<TextErasingMethodOption> AvailableTextErasingMethods { get; } = [];
+    public ObservableCollection<MaxTokensOption> AvailableMaxTokenOptions { get; } = [];
+    public ObservableCollection<FontLibraryItem> AvailableFonts { get; } = [];
+    public int MaxTokens => SelectedMaxTokensOption?.Value ?? 16384;
+    public bool HasSelectedFont => SelectedFont is not null;
+    public string FontsFolder => _fontLibraryService.FontsFolder;
 
     public bool IsHttpOcrSelected => OcrProvider == OcrProvider.HttpApi;
     public bool IsLocalOcrSelected => OcrProvider == OcrProvider.TesseractLocal;
@@ -94,6 +108,8 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly ILocalizationService _localizationService;
     private readonly IFolderPicker _folderPicker;
     private readonly ILlmServiceFactory _llmServiceFactory;
+    private readonly IFontLibraryService _fontLibraryService;
+    private readonly IFilePicker _filePicker;
 
     public SettingsViewModel(IServiceProvider sp) : base(sp)
     {
@@ -101,6 +117,8 @@ public partial class SettingsViewModel : ViewModelBase
         _localizationService = sp.GetRequiredService<ILocalizationService>();
         _folderPicker = sp.GetRequiredService<IFolderPicker>();
         _llmServiceFactory = sp.GetRequiredService<ILlmServiceFactory>();
+        _fontLibraryService = sp.GetRequiredService<IFontLibraryService>();
+        _filePicker = sp.GetRequiredService<IFilePicker>();
 
         Title = _localizationService["Settings"];
 
@@ -119,13 +137,113 @@ public partial class SettingsViewModel : ViewModelBase
         LlmDeepSeekThinkingEnabled = settings.Llm.DeepSeek.ThinkingEnabled;
         LlmDeepSeekReasoningEffort = settings.Llm.DeepSeek.ReasoningEffort;
         Temperature = settings.Llm.Temperature;
-        MaxTokens = settings.Llm.MaxTokens;
+        ResetMaxTokenOptions(settings.Llm.MaxTokens);
+        RefreshFonts(settings.DefaultFontFileName);
         InpaintingMaskPadding = settings.TextErasing.MaskPadding;
         InpaintingRadius = settings.TextErasing.InpaintRadius;
         ResetTextErasingMethodOptions(settings.TextErasing.Method);
 
         if (!string.IsNullOrWhiteSpace(LlmModel))
             AvailableLlmModels.Add(LlmModel);
+    }
+
+    private void RefreshFonts(string? selectedFileName)
+    {
+        AvailableFonts.Clear();
+        foreach (var font in _fontLibraryService.GetFonts())
+            AvailableFonts.Add(font);
+
+        SelectedFont = AvailableFonts.FirstOrDefault(font =>
+                           string.Equals(font.FileName, selectedFileName, StringComparison.OrdinalIgnoreCase))
+                       ?? AvailableFonts.FirstOrDefault();
+        OnPropertyChanged(nameof(FontsFolder));
+    }
+
+    [RelayCommand]
+    private async Task ImportFontsAsync()
+    {
+        var paths = await _filePicker.PickFontFilesAsync();
+        if (paths.Count == 0)
+            return;
+
+        try
+        {
+            var result = await _fontLibraryService.ImportAsync(paths);
+            var preferredFile = paths.Select(System.IO.Path.GetFileName)
+                .FirstOrDefault(fileName => _fontLibraryService.GetFonts().Any(font =>
+                    string.Equals(font.FileName, fileName, StringComparison.OrdinalIgnoreCase)));
+            RefreshFonts(preferredFile ?? SelectedFont?.FileName);
+            FontStatus = string.Format(
+                _localizationService["Fonts_Import_Result"],
+                result.ImportedCount,
+                result.SkippedCount);
+        }
+        catch (Exception ex)
+        {
+            FontStatus = string.Format(_localizationService["Fonts_Error"], ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteFontAsync()
+    {
+        if (SelectedFont is not { } font ||
+            Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            return;
+        }
+
+        var owner = desktop.Windows.FirstOrDefault(window => window.IsActive) ?? desktop.MainWindow;
+        if (owner is null)
+            return;
+
+        var dialog = new ConfirmationDialog
+        {
+            DataContext = new ConfirmationDialogViewModel(
+                _localizationService["Fonts_Delete_Title"],
+                string.Format(_localizationService["Fonts_Delete_Confirmation"], font.DisplayName))
+        };
+        if (!await dialog.ShowDialog<bool>(owner))
+            return;
+
+        try
+        {
+            var deletedFileName = font.FileName;
+            _fontLibraryService.Delete(font.FileName);
+            RefreshFonts(null);
+            if (string.Equals(
+                    _settingsService.Settings.DefaultFontFileName,
+                    deletedFileName,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                _settingsService.Settings.DefaultFontFileName = SelectedFont?.FileName;
+                await _settingsService.SaveAsync();
+            }
+            FontStatus = _localizationService["Fonts_Deleted"];
+        }
+        catch (Exception ex)
+        {
+            FontStatus = string.Format(_localizationService["Fonts_Error"], ex.Message);
+        }
+    }
+
+    private void ResetMaxTokenOptions(int selectedValue)
+    {
+        int[] standardValues = [4096, 8192, 16384, 32768, 65536, 131072];
+        var values = standardValues.Contains(selectedValue) || selectedValue <= 0
+            ? standardValues
+            : standardValues.Append(selectedValue).OrderBy(value => value).ToArray();
+
+        AvailableMaxTokenOptions.Clear();
+        foreach (var value in values)
+        {
+            AvailableMaxTokenOptions.Add(new MaxTokensOption(
+                value,
+                value % 1024 == 0 ? $"{value / 1024}K" : $"{value:N0}"));
+        }
+
+        var effectiveValue = selectedValue > 0 ? selectedValue : 16384;
+        SelectedMaxTokensOption = AvailableMaxTokenOptions.First(option => option.Value == effectiveValue);
     }
 
     partial void OnLlmBaseUrlChanged(string value)
@@ -181,6 +299,7 @@ public partial class SettingsViewModel : ViewModelBase
             var settings = _settingsService.Settings;
             settings.ProgramParentFolder = DefaultProjectsFolder;
             settings.InterfaceLanguage = InterfaceLanguage;
+            settings.DefaultFontFileName = SelectedFont?.FileName;
             settings.Ocr.Provider = OcrProvider;
             settings.Ocr.ApiUrl = OcrApiUrl;
             settings.Ocr.ApiKey = OcrApiKey;
@@ -352,3 +471,4 @@ public partial class SettingsViewModel : ViewModelBase
 }
 
 public sealed record TextErasingMethodOption(TextErasingMethod Value, string DisplayName);
+public sealed record MaxTokensOption(int Value, string DisplayName);

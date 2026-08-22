@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:converters="using:AutoTranslator.Models.Enums"
         xmlns:vm="using:AutoTranslator.ViewModels.Pages"
+        xmlns:models="using:AutoTranslator.Models"
         xmlns:loc="clr-namespace:AutoTranslator.Services.Static"
         x:Class="AutoTranslator.CreateProjectDialog"
         x:DataType="vm:CreateProjectDialogViewModel"
@@ -39,7 +40,15 @@
             </StackPanel>
             <StackPanel Spacing="7">
                 <TextBlock Classes="eyebrow" Text="{loc:Loc Font}"/>
-                <TextBox Watermark="AnimeAce2.ttf" Text="{Binding FontFileName}"/>
+                <ComboBox ItemsSource="{Binding AvailableFonts}" SelectedItem="{Binding SelectedFont}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:FontLibraryItem">
+                            <TextBlock Text="{Binding DisplayName}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Classes="muted" Text="{loc:Loc Fonts_Empty}"
+                           IsVisible="{Binding !HasAvailableFonts}"/>
             </StackPanel>
             <Border Classes="panel" Padding="12,9"
                     IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">

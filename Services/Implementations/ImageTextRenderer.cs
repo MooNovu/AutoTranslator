@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using SixLabors.Fonts;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Drawing.Processing;
+using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 using System;
 using System.Collections.Generic;
@@ -17,7 +18,7 @@ namespace AutoTranslator.Services.Implementations;
 public class ImageTextRenderer(ISettingsService settings, ILogger<ImageTextRenderer> logger) : IImageTextRenderer
 {
     private readonly ILogger<ImageTextRenderer> _logger = logger;
-    private readonly string _fontsFolder = Path.Combine(settings.Settings.AssetFolder, "Fonts");
+    private readonly string _fontsFolder = settings.Settings.FontsFolder;
 
     public Task DrawTextBlocksAsync(
         string imagePath,
@@ -56,10 +57,13 @@ public class ImageTextRenderer(ISettingsService settings, ILogger<ImageTextRende
 
         if (!string.IsNullOrEmpty(fontName))
         {
-            string fontPath = Path.Combine(_fontsFolder, fontName);
-
             try
             {
+                var safeFontName = Path.GetFileName(fontName);
+                if (!string.Equals(safeFontName, fontName, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Invalid font file name.");
+
+                string fontPath = Path.Combine(_fontsFolder, safeFontName);
                 if (!File.Exists(fontPath)) throw new FileNotFoundException("Font not found", fontPath);
 
                 fontCollection.Add(fontPath);
@@ -69,7 +73,7 @@ public class ImageTextRenderer(ISettingsService settings, ILogger<ImageTextRende
             }
             catch (System.Exception)
             {
-                _logger.LogError("Font file not found at {FontPath}, using fallback font", fontPath);
+                _logger.LogError("Font {FontName} is unavailable, using fallback font", fontName);
                 actualFontFamily = fallbackFont;
             }
         }
@@ -88,9 +92,13 @@ public class ImageTextRenderer(ISettingsService settings, ILogger<ImageTextRende
                 throw new FileNotFoundException("Source image not found", imagePath);
             }
 
-            using var image = Image.Load(imagePath);
+            using var image = Image.Load<Rgba32>(imagePath);
 
             _logger.LogDebug("Image loaded successfully. Size: {Width}x{Height}", image.Width, image.Height);
+
+            var textColors = blocks.ToDictionary(
+                block => block,
+                block => DetermineTextColor(image, block.Bounds, cancellationToken));
 
             image.Mutate(ctx =>
             {
@@ -109,7 +117,12 @@ public class ImageTextRenderer(ISettingsService settings, ILogger<ImageTextRende
                         block.Text.Length > 30 ? string.Concat(block.Text.AsSpan(0, 27), "...") : block.Text,
                         block.Bounds.X, block.Bounds.Y, block.Bounds.Width, block.Bounds.Height);
 
-                    DrawTextInRectangle(ctx, block.Text, block.Bounds, actualFontFamily);
+                    DrawTextInRectangle(
+                        ctx,
+                        block.Text,
+                        block.Bounds,
+                        actualFontFamily,
+                        textColors[block]);
                     renderedCount++;
                 }
                 _logger.LogDebug("Successfully rendered {RenderedCount} of {TotalCount} text blocks", renderedCount, blocks.Count);
@@ -131,7 +144,8 @@ public class ImageTextRenderer(ISettingsService settings, ILogger<ImageTextRende
         IImageProcessingContext image,
         string text,
         Rectangle bounds, 
-        FontFamily fontFamily)
+        FontFamily fontFamily,
+        Color color)
     {
         if (string.IsNullOrWhiteSpace(text))
             return;
@@ -176,9 +190,63 @@ public class ImageTextRenderer(ISettingsService settings, ILogger<ImageTextRende
             Origin = new PointF(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f)
         };
 
-        var color = Color.Black;
-
         image.DrawText(textOptions, text, color);
+    }
+
+    private static Color DetermineTextColor(
+        Image<Rgba32> image,
+        Rectangle bounds,
+        CancellationToken cancellationToken)
+    {
+        int left = Math.Clamp(bounds.X, 0, image.Width);
+        int top = Math.Clamp(bounds.Y, 0, image.Height);
+        int right = (int)Math.Clamp((long)bounds.X + bounds.Width, 0, image.Width);
+        int bottom = (int)Math.Clamp((long)bounds.Y + bounds.Height, 0, image.Height);
+
+        if (right <= left || bottom <= top)
+            return Color.Black;
+
+        long red = 0;
+        long green = 0;
+        long blue = 0;
+        long pixelCount = 0;
+
+        image.ProcessPixelRows(accessor =>
+        {
+            for (int y = top; y < bottom; y++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var row = accessor.GetRowSpan(y);
+
+                for (int x = left; x < right; x++)
+                {
+                    Rgba32 pixel = row[x];
+
+                    // Treat transparent pixels as white, matching the usual page background.
+                    red += (pixel.R * pixel.A + 255L * (255 - pixel.A)) / 255;
+                    green += (pixel.G * pixel.A + 255L * (255 - pixel.A)) / 255;
+                    blue += (pixel.B * pixel.A + 255L * (255 - pixel.A)) / 255;
+                    pixelCount++;
+                }
+            }
+        });
+
+        double averageRed = red / (double)pixelCount;
+        double averageGreen = green / (double)pixelCount;
+        double averageBlue = blue / (double)pixelCount;
+
+        double distanceToBlack =
+            averageRed * averageRed +
+            averageGreen * averageGreen +
+            averageBlue * averageBlue;
+        double distanceToWhite =
+            Math.Pow(255 - averageRed, 2) +
+            Math.Pow(255 - averageGreen, 2) +
+            Math.Pow(255 - averageBlue, 2);
+
+        return distanceToBlack < distanceToWhite
+            ? Color.White
+            : Color.Black;
     }
 }
 

@@ -9,7 +9,9 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 
 
@@ -19,8 +21,10 @@ public partial class CreateProjectDialogViewModel(IServiceProvider serviceProvid
 {
     private readonly IProjectService _projectService = serviceProvider.GetRequiredService<IProjectService>();
     private readonly ILocalizationService _localizationService = serviceProvider.GetRequiredService<ILocalizationService>();
-
     public IEnumerable<Language> AvailableLanguages => Enum.GetValues<Language>();
+    public ObservableCollection<FontLibraryItem> AvailableFonts { get; } =
+        new(serviceProvider.GetRequiredService<IFontLibraryService>().GetFonts());
+    public bool HasAvailableFonts => AvailableFonts.Count > 0;
     /// <summary>
     /// Название проекта
     /// </summary>
@@ -28,10 +32,18 @@ public partial class CreateProjectDialogViewModel(IServiceProvider serviceProvid
     private string _projectName = string.Empty;
 
     /// <summary>
-    /// Шрифт проекта
-    /// </summary>
     [ObservableProperty]
-    private string _fontFileName = string.Empty;
+    private FontLibraryItem? _selectedFont = ResolveDefaultFont(serviceProvider);
+
+    private static FontLibraryItem? ResolveDefaultFont(IServiceProvider serviceProvider)
+    {
+        var fonts = serviceProvider.GetRequiredService<IFontLibraryService>().GetFonts();
+        var defaultFileName = serviceProvider.GetRequiredService<ISettingsService>()
+            .Settings.DefaultFontFileName;
+        return fonts.FirstOrDefault(font =>
+                   string.Equals(font.FileName, defaultFileName, StringComparison.OrdinalIgnoreCase))
+               ?? fonts.FirstOrDefault();
+    }
 
     /// <summary>
     /// Описание проекта
@@ -75,15 +87,12 @@ public partial class CreateProjectDialogViewModel(IServiceProvider serviceProvid
 
         try
         {
-            ProjectCreateDTO createDTO;
-            if (string.IsNullOrEmpty(FontFileName))
-            {
-                createDTO = new(ProjectName, ProjectDescription, SelectedSourceLanguage, SelectedTargetLanguage);
-            }
-            else
-            {
-                createDTO = new ProjectCreateDTO(ProjectName, ProjectDescription, SelectedSourceLanguage, SelectedTargetLanguage, FontFileName);
-            }
+            var createDTO = new ProjectCreateDTO(
+                ProjectName,
+                ProjectDescription,
+                SelectedSourceLanguage,
+                SelectedTargetLanguage,
+                SelectedFont?.FileName);
              
             var project = await _projectService.CreateProjectAsync(createDTO);
 
