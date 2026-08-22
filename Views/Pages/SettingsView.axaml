@@ -42,9 +42,9 @@
                             </ComboBox>
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="7">
-                            <TextBlock Classes="eyebrow" Text="{loc:Loc Program_Folder}"/>
+                            <TextBlock Classes="eyebrow" Text="{loc:Loc Projects_Folder}"/>
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <TextBox Text="{Binding DefaultProjectsFolder}"/>
+                                <TextBox Text="{Binding ProjectsFolder}"/>
                                 <Button Grid.Column="1" Classes="icon" Content="▣"
                                         ToolTip.Tip="{loc:Loc Select_Folder}"
                                         Command="{Binding SelectProjectsFolderCommand}"/>

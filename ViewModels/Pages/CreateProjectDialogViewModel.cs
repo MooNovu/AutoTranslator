@@ -46,12 +46,6 @@ public partial class CreateProjectDialogViewModel(IServiceProvider serviceProvid
     }
 
     /// <summary>
-    /// Описание проекта
-    /// </summary>
-    [ObservableProperty]
-    private string _projectDescription = string.Empty;
-
-    /// <summary>
     /// Выбранный исходный язык
     /// </summary>
     [ObservableProperty]
@@ -89,7 +83,6 @@ public partial class CreateProjectDialogViewModel(IServiceProvider serviceProvid
         {
             var createDTO = new ProjectCreateDTO(
                 ProjectName,
-                ProjectDescription,
                 SelectedSourceLanguage,
                 SelectedTargetLanguage,
                 SelectedFont?.FileName);

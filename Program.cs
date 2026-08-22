@@ -1,4 +1,5 @@
 ﻿using Avalonia;
+using AutoTranslator.Services.Static;
 using Serilog;
 using System;
 using System.IO;
@@ -22,9 +23,7 @@ sealed class Program
             .WriteTo.Console()
             .WriteTo.File(
                 path: Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "AutoTranslator",
-                    "Logs",
+                    ApplicationPaths.LogsDirectory,
                     "log-.txt"),
                 rollingInterval: RollingInterval.Day,
                 retainedFileCountLimit: 7)

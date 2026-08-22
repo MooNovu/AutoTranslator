@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -22,7 +23,7 @@ public partial class SettingsViewModel : ViewModelBase
     public Action? GoBack { get; set; }
 
     [ObservableProperty]
-    private string _defaultProjectsFolder;
+    private string _projectsFolder;
 
     [ObservableProperty]
     private Language _interfaceLanguage;
@@ -123,7 +124,7 @@ public partial class SettingsViewModel : ViewModelBase
         Title = _localizationService["Settings"];
 
         var settings = _settingsService.Settings;
-        DefaultProjectsFolder = settings.ProgramParentFolder;
+        ProjectsFolder = settings.ProjectFolder;
         InterfaceLanguage = settings.InterfaceLanguage;
         OcrProvider = settings.Ocr.Provider;
         OcrApiUrl = settings.Ocr.ApiUrl;
@@ -297,7 +298,14 @@ public partial class SettingsViewModel : ViewModelBase
         try
         {
             var settings = _settingsService.Settings;
-            settings.ProgramParentFolder = DefaultProjectsFolder;
+            var selectedProjectsFolder = string.IsNullOrWhiteSpace(ProjectsFolder)
+                ? ApplicationPaths.DefaultProjectsDirectory
+                : Path.GetFullPath(ProjectsFolder.Trim());
+            settings.ProjectsFolder = PathsEqual(
+                selectedProjectsFolder,
+                ApplicationPaths.DefaultProjectsDirectory)
+                ? null
+                : selectedProjectsFolder;
             settings.InterfaceLanguage = InterfaceLanguage;
             settings.DefaultFontFileName = SelectedFont?.FileName;
             settings.Ocr.Provider = OcrProvider;
@@ -398,7 +406,7 @@ public partial class SettingsViewModel : ViewModelBase
     {
         var folder = await _folderPicker.PickFolderAsync();
         if (!string.IsNullOrEmpty(folder))
-            DefaultProjectsFolder = folder;
+            ProjectsFolder = folder;
     }
 
     [RelayCommand]
@@ -467,6 +475,13 @@ public partial class SettingsViewModel : ViewModelBase
     {
         var value = _localizationService[key];
         return args.Length == 0 ? value : string.Format(value, args);
+    }
+
+    private static bool PathsEqual(string first, string second)
+    {
+        var firstFullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(first));
+        var secondFullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(second));
+        return string.Equals(firstFullPath, secondFullPath, StringComparison.OrdinalIgnoreCase);
     }
 }
 

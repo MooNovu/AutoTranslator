@@ -1,4 +1,5 @@
 ﻿using AutoTranslator.Models.Enums;
+using AutoTranslator.Services.Static;
 using System;
 using System.IO;
 using System.Text.Json.Serialization;
@@ -12,9 +13,10 @@ public enum OcrProvider
 }
 public class AppSettings
 {
-    public string ProgramParentFolder { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    [JsonIgnore] public string ProgramFolder => Path.Combine(ProgramParentFolder, "AutoTranslator");
-    [JsonIgnore] public string ProjectFolder => Path.Combine(ProgramFolder, "Projects");
+    public string? ProjectsFolder { get; set; }
+    [JsonIgnore] public string ProjectFolder => string.IsNullOrWhiteSpace(ProjectsFolder)
+        ? ApplicationPaths.DefaultProjectsDirectory
+        : Path.GetFullPath(ProjectsFolder);
     [JsonIgnore] public string AssetFolder => Path.Combine(AppContext.BaseDirectory, "Assets");
     [JsonIgnore] public string FontsFolder => Path.Combine(AssetFolder, "Fonts");
     [JsonIgnore] public string LocalizationFolder => Path.Combine(AssetFolder, "Localization");

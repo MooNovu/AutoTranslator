@@ -1,7 +1,6 @@
 ﻿using AutoTranslator.Models;
 using AutoTranslator.Services.Interfaces;
 using AutoTranslator.Services.Static;
-using System;
 using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -10,15 +9,12 @@ namespace AutoTranslator.Services.Implementations;
 
 public class SettingsService : ISettingsService
 {
-    private const string FileName = "AppSettings.json";
     private readonly string _filePath;
     public AppSettings Settings { get; private set; } = new();
 
     public SettingsService()
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AutoTranslator");
-        Directory.CreateDirectory(folder);
-        _filePath = Path.Combine(folder, FileName);
+        _filePath = ApplicationPaths.SettingsFilePath;
     }
 
     public async Task LoadAsync()

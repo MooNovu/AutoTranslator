@@ -35,9 +35,7 @@ public class ProjectService(ISettingsService settings, IProjectStatisticsService
             Id = Guid.NewGuid(),
             Name = dto.Name,
             FontFileName = dto.FontFileName,
-            Description = dto.Description,
             FolderPath = folder,
-            CreatedAt = DateTime.Now,
             LastModified = DateTime.Now,
             SourceLanguage = dto.SourceLanguage,
             TargetLanguage = dto.TargetLanguage
@@ -57,8 +55,14 @@ public class ProjectService(ISettingsService settings, IProjectStatisticsService
             ?? throw new InvalidOperationException("Ошибка десериализации");
 
         project.TranslationDictionary ??= [];
+        project.FolderPath = Path.GetDirectoryName(Path.GetFullPath(projectFilePath));
 
         await _statistics.UpdateAsync(project);
+
+        var normalizedJson = JsonSerializer.Serialize(project, JsonOptionsProvider.Default);
+        if (!string.Equals(json, normalizedJson, StringComparison.Ordinal))
+            await File.WriteAllTextAsync(projectFilePath, normalizedJson);
+
         return project;
     }
 
@@ -108,4 +112,5 @@ public class ProjectService(ISettingsService settings, IProjectStatisticsService
 
         return Task.CompletedTask;
     }
+
 }
