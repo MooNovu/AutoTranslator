@@ -84,6 +84,17 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private string? _connectionStatus;
 
+    [ObservableProperty]
+    private LlmConnectionPreset? _selectedLlmPreset;
+
+    [ObservableProperty]
+    private string _llmPresetName = string.Empty;
+
+    private bool _updatingPreset;
+    private int _connectionRevision;
+    private int _pendingConnectionChecks;
+    public ObservableCollection<LlmConnectionPreset> LlmPresets { get; } = [];
+
     public IEnumerable<Language> AvailableLanguages { get; } = Enum.GetValues<Language>();
     public IEnumerable<OcrProvider> AvailableOcrProviders { get; } = Enum.GetValues<OcrProvider>();
     public IEnumerable<DeepSeekReasoningEffort> AvailableDeepSeekReasoningEfforts { get; } =
@@ -146,6 +157,137 @@ public partial class SettingsViewModel : ViewModelBase
 
         if (!string.IsNullOrWhiteSpace(LlmModel))
             AvailableLlmModels.Add(LlmModel);
+
+        foreach (var preset in settings.LlmConnectionPresets)
+            LlmPresets.Add(preset);
+        _updatingPreset = true;
+        SelectedLlmPreset = FindPreset(LlmBaseUrl, LlmApiKey);
+        LlmPresetName = SelectedLlmPreset?.Name ?? string.Empty;
+        if (SelectedLlmPreset is { } selectedPreset)
+        {
+            AvailableLlmModels.Clear();
+            LlmModel = selectedPreset.Model;
+            if (!string.IsNullOrWhiteSpace(LlmModel))
+                AvailableLlmModels.Add(LlmModel);
+        }
+        _updatingPreset = false;
+    }
+
+    public override async Task OnNavigatedToAsync()
+    {
+        if (SelectedLlmPreset is not null)
+            await TestLlmConnectionAsync();
+    }
+
+    public override Task OnNavigatedFromAsync()
+    {
+        _connectionRevision++;
+        return Task.CompletedTask;
+    }
+
+    private static string NormalizeUrl(string url) =>
+        Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
+            ? uri.AbsoluteUri.TrimEnd('/')
+            : url.Trim().TrimEnd('/');
+
+    private LlmConnectionPreset? FindPreset(string url, string key) =>
+        LlmPresets.FirstOrDefault(preset =>
+            NormalizeUrl(preset.BaseUrl) == NormalizeUrl(url) && preset.ApiKey == key.Trim());
+
+    partial void OnSelectedLlmPresetChanged(LlmConnectionPreset? value)
+    {
+        if (_updatingPreset || value is null)
+            return;
+
+        _updatingPreset = true;
+        LlmBaseUrl = value.BaseUrl;
+        LlmApiKey = value.ApiKey;
+        ResetAvailableModels();
+        LlmModel = value.Model;
+        LlmPresetName = value.Name;
+        _updatingPreset = false;
+        _ = TestLlmConnectionAsync();
+    }
+
+    partial void OnLlmModelChanged(string value)
+    {
+        if (_updatingPreset || string.IsNullOrWhiteSpace(value) ||
+            !AvailableLlmModels.Contains(value))
+            return;
+
+        var preset = FindPreset(LlmBaseUrl, LlmApiKey);
+        if (preset is null || preset.Model == value)
+            return;
+
+        preset.Model = value;
+        _ = SavePresetsAsync();
+    }
+
+    private async Task SavePresetsAsync()
+    {
+        try
+        {
+            await _settingsService.SaveAsync();
+        }
+        catch (Exception ex)
+        {
+            ConnectionStatus = Loc("Llm_Preset_Save_Error", ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void NewLlmConnection()
+    {
+        _updatingPreset = true;
+        SelectedLlmPreset = null;
+        LlmBaseUrl = string.Empty;
+        LlmApiKey = string.Empty;
+        LlmPresetName = string.Empty;
+        ResetAvailableModels();
+        _updatingPreset = false;
+    }
+
+    [RelayCommand]
+    private async Task DeleteLlmPresetAsync()
+    {
+        if (SelectedLlmPreset is not { } preset)
+            return;
+
+        NewLlmConnection();
+        LlmPresets.Remove(preset);
+        _settingsService.Settings.LlmConnectionPresets.Remove(preset);
+        await SavePresetsAsync();
+    }
+
+    private async Task StoreVerifiedPresetAsync(LlmConnectionSettings connection)
+    {
+        var previous = FindPreset(connection.BaseUrl, connection.ApiKey);
+        var preset = new LlmConnectionPreset
+        {
+            Name = string.IsNullOrWhiteSpace(LlmPresetName)
+                ? new Uri(connection.BaseUrl).Authority + new Uri(connection.BaseUrl).AbsolutePath.TrimEnd('/')
+                : LlmPresetName.Trim(),
+            BaseUrl = connection.BaseUrl,
+            ApiKey = connection.ApiKey,
+            Model = string.IsNullOrWhiteSpace(LlmModel) ? previous?.Model ?? string.Empty : LlmModel
+        };
+
+        _updatingPreset = true;
+        if (previous is not null)
+        {
+            LlmPresets[LlmPresets.IndexOf(previous)] = preset;
+            var saved = _settingsService.Settings.LlmConnectionPresets;
+            saved[saved.IndexOf(previous)] = preset;
+        }
+        else
+        {
+            LlmPresets.Add(preset);
+            _settingsService.Settings.LlmConnectionPresets.Add(preset);
+        }
+        SelectedLlmPreset = preset;
+        LlmPresetName = preset.Name;
+        _updatingPreset = false;
+        await SavePresetsAsync();
     }
 
     private void RefreshFonts(string? selectedFileName)
@@ -266,9 +408,17 @@ public partial class SettingsViewModel : ViewModelBase
 
     private void ResetAvailableModels()
     {
+        _connectionRevision++;
         ConnectionStatus = null;
         AvailableLlmModels.Clear();
         LlmModel = string.Empty;
+        if (!_updatingPreset && SelectedLlmPreset is not null)
+        {
+            _updatingPreset = true;
+            SelectedLlmPreset = null;
+            LlmPresetName = string.Empty;
+            _updatingPreset = false;
+        }
     }
 
     partial void OnOcrProviderChanged(OcrProvider value)
@@ -341,15 +491,29 @@ public partial class SettingsViewModel : ViewModelBase
             return;
         }
 
+        _pendingConnectionChecks++;
         IsBusy = true;
+        var revision = ++_connectionRevision;
+        var savedModel = string.IsNullOrWhiteSpace(LlmModel)
+            ? FindPreset(settings.Connection.BaseUrl, settings.Connection.ApiKey)?.Model ?? string.Empty
+            : LlmModel;
         ConnectionStatus = _localizationService["Llm_Connection_Checking"];
+
+        _updatingPreset = true;
+        // Reset the bound selection before replacing items so restoring the same
+        // model raises PropertyChanged and selects it in the ComboBox again.
+        LlmModel = string.Empty;
+        AvailableLlmModels.Clear();
+        _updatingPreset = false;
 
         try
         {
             var service = _llmServiceFactory.Create(settings);
             var models = await service.GetAvailableModelsAsync();
-            var savedModel = LlmModel;
+            if (revision != _connectionRevision)
+                return;
 
+            _updatingPreset = true;
             AvailableLlmModels.Clear();
             foreach (var model in models)
                 AvailableLlmModels.Add(model);
@@ -359,22 +523,26 @@ public partial class SettingsViewModel : ViewModelBase
                 : AvailableLlmModels.Count > 0
                     ? AvailableLlmModels[0]
                     : string.Empty;
+            _updatingPreset = false;
 
             ConnectionStatus = models.Count == 0
                 ? _localizationService["Llm_Connection_Success_No_Models"]
                 : Loc("Llm_Connection_Success", models.Count);
+            await StoreVerifiedPresetAsync(settings.Connection);
         }
         catch (ServiceException ex)
         {
-            ConnectionStatus = ex.Message;
+            if (revision == _connectionRevision)
+                ConnectionStatus = ex.Message;
         }
         catch (Exception ex)
         {
-            ConnectionStatus = Loc("Llm_Error_Connection_Check", ex.Message);
+            if (revision == _connectionRevision)
+                ConnectionStatus = Loc("Llm_Error_Connection_Check", ex.Message);
         }
         finally
         {
-            IsBusy = false;
+            IsBusy = --_pendingConnectionChecks > 0;
         }
     }
 

@@ -3,6 +3,7 @@ using AutoTranslator.Services.Interfaces;
 using AutoTranslator.Services.Static;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AutoTranslator.Services.Implementations;
@@ -10,6 +11,7 @@ namespace AutoTranslator.Services.Implementations;
 public class SettingsService : ISettingsService
 {
     private readonly string _filePath;
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
     public AppSettings Settings { get; private set; } = new();
 
     public SettingsService()
@@ -34,8 +36,17 @@ public class SettingsService : ISettingsService
 
     public async Task SaveAsync()
     {
-        var json = JsonSerializer.Serialize(Settings, JsonOptionsProvider.Default);
-
-        await File.WriteAllTextAsync(_filePath, json);
+        await _saveLock.WaitAsync();
+        try
+        {
+            var json = JsonSerializer.Serialize(Settings, JsonOptionsProvider.Default);
+            var temporaryPath = _filePath + ".tmp";
+            await File.WriteAllTextAsync(temporaryPath, json);
+            File.Move(temporaryPath, _filePath, overwrite: true);
+        }
+        finally
+        {
+            _saveLock.Release();
+        }
     }
 }

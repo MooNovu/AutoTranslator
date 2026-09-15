@@ -16,6 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -68,6 +69,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
 
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(OpenChapterFolderCommand))]
     private Project? _project;
 
     public ObservableCollection<ChapterInfo> Chapters { get; } = [];
@@ -78,6 +80,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
             : _localizationService["Translate_Page"];
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(OpenChapterFolderCommand))]
     private ChapterInfo? _selectedChapter;
 
     [ObservableProperty]
@@ -85,6 +88,31 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
 
     [ObservableProperty]
     private Bitmap? _currentImage;
+
+    private bool CanOpenChapterFolder() => Project is not null && SelectedChapter is not null;
+
+    [RelayCommand(CanExecute = nameof(CanOpenChapterFolder))]
+    private async Task OpenChapterFolderAsync()
+    {
+        if (Project?.FolderPath is not { } projectFolder || SelectedChapter is null)
+            return;
+
+        try
+        {
+            var chapterFolder = Directory.EnumerateDirectories(projectFolder)
+                .FirstOrDefault(directory =>
+                    int.TryParse(Path.GetFileName(directory).Split(ProjectHelper.ChapterSeparator)[0], out var number)
+                    && number == SelectedChapter.Number);
+            if (chapterFolder is null)
+                throw new DirectoryNotFoundException(_localizationService["Chapter_Folder_Not_Found"]);
+
+            Process.Start(new ProcessStartInfo(chapterFolder) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            await _errorDialogService.ShowAsync(_localizationService["Error_Title"], ex.Message, false);
+        }
+    }
 
     [RelayCommand]
     private void ShowOriginal()

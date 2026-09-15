@@ -175,7 +175,28 @@
                             <TextBlock Classes="secondary" Text="{loc:Loc Llm_Settings_Hint}" FontSize="12"
                                        Margin="0,5,20,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="14">
+                        <StackPanel Grid.Column="1" Spacing="14" IsEnabled="{Binding !IsBusy}">
+                            <StackPanel Spacing="7">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Llm_Presets}"/>
+                                <ComboBox ItemsSource="{Binding LlmPresets}" SelectedItem="{Binding SelectedLlmPreset}"
+                                          PlaceholderText="{loc:Loc Llm_Preset_New}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:LlmConnectionPreset">
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Button Content="{loc:Loc Llm_Preset_New}" Command="{Binding NewLlmConnectionCommand}"/>
+                                    <Button Content="{loc:Loc Llm_Preset_Delete}" Command="{Binding DeleteLlmPresetCommand}"
+                                            IsEnabled="{Binding SelectedLlmPreset, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                </StackPanel>
+                                <TextBlock Classes="secondary" Text="{loc:Loc Llm_Preset_Hint}" FontSize="11" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Spacing="7">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Llm_Preset_Name}"/>
+                                <TextBox Text="{Binding LlmPresetName}" Watermark="{loc:Loc Llm_Preset_Name_Hint}"/>
+                            </StackPanel>
                             <StackPanel Spacing="7">
                                 <TextBlock Classes="eyebrow" Text="{loc:Loc Llm_Base_Url}"/>
                                 <TextBox Text="{Binding LlmBaseUrl}" Watermark="http://localhost:11434/v1"/>

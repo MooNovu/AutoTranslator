@@ -1,4 +1,13 @@
 {
+  "Open_Chapter_Folder": "Open current chapter folder in file explorer",
+  "Chapter_Folder_Not_Found": "The current chapter folder could not be found.",
+  "Llm_Preset_Delete": "Delete preset",
+  "Llm_Preset_Hint": "The connection and its name are saved after a successful check. Selecting a preset refreshes the models. Only the selected model is remembered.",
+  "Llm_Preset_Name": "Connection name",
+  "Llm_Preset_Name_Hint": "Optional — defaults to the server address",
+  "Llm_Preset_New": "New connection",
+  "Llm_Preset_Save_Error": "Could not save presets: {0}",
+  "Llm_Presets": "Saved connection",
   "App_Title": "Auto Translator",
   "Projects": "Projects",
   "Projects_Subtitle": "Continue working or create a new project",

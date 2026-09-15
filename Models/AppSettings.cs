@@ -1,6 +1,7 @@
 ﻿using AutoTranslator.Models.Enums;
 using AutoTranslator.Services.Static;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Serialization;
 
@@ -26,6 +27,7 @@ public class AppSettings
 
     public OcrSettings Ocr { get; set; } = new();
     public LlmSettings Llm { get; set; } = new();
+    public List<LlmConnectionPreset> LlmConnectionPresets { get; set; } = [];
     public TextErasingSettings TextErasing { get; set; } = new();
 }
 public readonly struct Localizations(string localizationPath)
@@ -91,4 +93,12 @@ public class LlmConnectionSettings
     public string BaseUrl { get; set; } = "http://localhost:11434/v1";
     public string Model { get; set; } = "gemma3:12b";
     public string ApiKey { get; set; } = string.Empty;
+}
+
+public class LlmConnectionPreset
+{
+    public string Name { get; set; } = string.Empty;
+    public string BaseUrl { get; set; } = string.Empty;
+    public string ApiKey { get; set; } = string.Empty;
+    public string Model { get; set; } = string.Empty;
 }
