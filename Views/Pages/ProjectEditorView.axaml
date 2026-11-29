@@ -1,12 +1,10 @@
-<Window xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:AutoTranslator.ViewModels.Pages"
         xmlns:loc="clr-namespace:AutoTranslator.Services.Static"
-        x:Class="AutoTranslator.ProjectEditorView"
+        x:Class="AutoTranslator.Views.Pages.ProjectEditorView"
         x:DataType="vm:ProjectEditorViewModel"
-        Width="1280" Height="800" MinWidth="900" MinHeight="600"
-        WindowStartupLocation="CenterScreen" Icon="/Assets/AppIcon.ico"
-        Title="{Binding Project.Name}" KeyDown="OnEditorKeyDown">
+        KeyDown="OnEditorKeyDown">
 
     <Grid RowDefinitions="Auto,*,Auto">
         <!-- Project app bar -->
@@ -14,7 +12,7 @@
                 BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,0,1"
                 Padding="18,13">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="14">
-                <Button Classes="ghost" Command="{Binding BackToProjectsCommand}">
+                <Button Classes="ghost" Command="{Binding BackToProjectsCommand}" IsEnabled="{Binding !IsImportingPages}">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <TextBlock Text="←"/><TextBlock Text="{loc:Loc Projects}"/>
                     </StackPanel>
@@ -25,7 +23,7 @@
                     <TextBlock Text="{Binding Project.Name}" FontSize="18" FontWeight="SemiBold"
                                VerticalAlignment="Center"/>
                     <Border Classes="badge">
-                        <TextBlock Foreground="{DynamicResource AppAccentHoverBrush}" FontSize="12">
+                        <TextBlock Foreground="{DynamicResource AppAccentTextBrush}" FontSize="12">
                             <TextBlock.Inlines>
                                 <Run Text="{Binding Project.SourceLanguage}"/><Run Text="  →  "/><Run Text="{Binding Project.TargetLanguage}"/>
                             </TextBlock.Inlines>
@@ -44,9 +42,9 @@
         </Border>
 
         <!-- Three-pane workspace -->
-        <Grid Grid.Row="1" ColumnDefinitions="236,8,*,8,306" Margin="14,14,14,0">
+        <Grid Grid.Row="1" ColumnDefinitions="*,8,3.3*,8,1.25*" Margin="14,14,14,0">
             <!-- Chapters -->
-            <Border Grid.Column="0" Classes="panel" IsEnabled="{Binding !IsTranslating}">
+            <Border Grid.Column="0" Classes="panel" IsEnabled="{Binding CanEditContent}">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Border Padding="16,14" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,0,1">
                         <Grid ColumnDefinitions="*,Auto">
@@ -56,21 +54,9 @@
                                     Command="{Binding CreateChapterCommand}"/>
                         </Grid>
                     </Border>
-                    <ListBox Grid.Row="1" Margin="8" ItemsSource="{Binding Chapters}"
+                    <ListBox Grid.Row="1" Margin="8" Classes="workspaceList" ItemsSource="{Binding Chapters}"
                              SelectedItem="{Binding SelectedChapter}"
                              ScrollViewer.VerticalScrollBarVisibility="Auto">
-                        <ListBox.Styles>
-                            <Style Selector="ListBoxItem">
-                                <Setter Property="Padding" Value="12,10"/>
-                                <Setter Property="Background" Value="Transparent"/>
-                            </Style>
-                            <Style Selector="ListBoxItem:pointerover">
-                                <Setter Property="Background" Value="{DynamicResource AppSurfaceHoverBrush}"/>
-                            </Style>
-                            <Style Selector="ListBoxItem:selected">
-                                <Setter Property="Background" Value="{DynamicResource AppSurfaceSelectedBrush}"/>
-                            </Style>
-                        </ListBox.Styles>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
@@ -87,7 +73,7 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                     <Border Grid.Row="2" Padding="10" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,1,0,0">
-                        <Button Classes="danger" HorizontalAlignment="Stretch"
+                        <Button Classes="quietDanger" HorizontalAlignment="Stretch"
                                 Content="{loc:Loc Delete_Chapter}" Command="{Binding DeleteChapterCommand}"
                                 />
                     </Border>
@@ -101,8 +87,8 @@
                     <Border Padding="10" Background="{DynamicResource AppSurfaceBrush}"
                             CornerRadius="12,12,0,0" BorderBrush="{DynamicResource AppBorderBrush}"
                             BorderThickness="0,0,0,1">
-                        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
-                            <Border Background="{DynamicResource AppBackgroundBrush}" CornerRadius="9" Padding="3">
+                        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Border Background="{DynamicResource AppBackgroundBrush}" CornerRadius="9" Padding="3" Margin="4">
                                 <StackPanel Orientation="Horizontal" Spacing="2">
                                     <ToggleButton Classes="segment" Content="{loc:Loc Original}"
                                                   IsChecked="{Binding IsOriginalView, Mode=OneWay}" Command="{Binding ShowOriginalCommand}"/>
@@ -113,7 +99,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border Background="{DynamicResource AppBackgroundBrush}" CornerRadius="9" Padding="3">
+                            <Border Background="{DynamicResource AppBackgroundBrush}" CornerRadius="9" Padding="3" Margin="4">
                                 <StackPanel Orientation="Horizontal" Spacing="2">
                                     <Button Classes="icon ghost" Content="−" ToolTip.Tip="{loc:Loc Zoom_Out}"
                                             Click="OnZoomOutClick"/>
@@ -128,7 +114,7 @@
                                                   Click="OnHandToolClick"/>
                                 </StackPanel>
                             </Border>
-                        </StackPanel>
+                        </WrapPanel>
                     </Border>
                     <Grid x:Name="ImageViewport" Grid.Row="1" Classes="handTool" ClipToBounds="True"
                           PointerWheelChanged="OnImagePointerWheelChanged"
@@ -146,16 +132,17 @@
                                 <TextBlock Text="▧" FontSize="28" Foreground="{DynamicResource AppTextMutedBrush}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <TextBlock Text="{loc:Loc Select_Page}" FontSize="16" FontWeight="Medium"
+                            <TextBlock Text="{Binding EmptyPreviewTitle}" FontSize="16" FontWeight="Medium"
                                        HorizontalAlignment="Center"/>
-                            <TextBlock Classes="muted" Text="{loc:Loc Select_Page_Hint}" HorizontalAlignment="Center"/>
+                            <TextBlock Classes="muted" Text="{Binding EmptyPreviewHint}" HorizontalAlignment="Center"
+                                       TextAlignment="Center" TextWrapping="Wrap" Margin="12,0"/>
                         </StackPanel>
                     </Grid>
                 </Grid>
             </Border>
 
             <!-- Pages -->
-            <Border Grid.Column="4" Classes="panel" IsEnabled="{Binding !IsTranslating}">
+            <Border Grid.Column="4" Classes="panel" IsEnabled="{Binding CanEditContent}">
                 <Grid RowDefinitions="Auto,*,Auto,Auto">
                     <Border Padding="16,14" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,0,1">
                         <Grid ColumnDefinitions="*,Auto">
@@ -171,30 +158,29 @@
                             </StackPanel>
                         </Grid>
                     </Border>
-                    <ListBox Grid.Row="1" Margin="10" ItemsSource="{Binding Pages}"
+                    <ListBox Grid.Row="1" Margin="10" Classes="workspaceList" ItemsSource="{Binding Pages}"
                              SelectedItem="{Binding SelectedPage}" ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Border Classes="card" Padding="10">
-                                    <Grid ColumnDefinitions="76,*" ColumnSpacing="12">
-                                        <Border Width="76" Height="92" Background="{DynamicResource AppCanvasBrush}" CornerRadius="7">
-                                            <Image Source="{Binding OriginalImage}" Stretch="Uniform" Margin="3"/>
-                                        </Border>
-                                        <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
-                                            <TextBlock FontWeight="SemiBold">
-                                                <TextBlock.Inlines><Run Text="{loc:Loc Page}"/><Run Text=" "/><Run Text="{Binding Number, StringFormat='{}{0:D3}'}"/></TextBlock.Inlines>
-                                            </TextBlock>
-                                            <Border Classes="badge" HorizontalAlignment="Left">
-                                                <TextBlock Text="{Binding DisplayName}" FontSize="11"
-                                                           Foreground="{DynamicResource AppTextSecondaryBrush}"/>
-                                            </Border>
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
+                                <Grid ColumnDefinitions="48,*" ColumnSpacing="10">
+                                    <Border Width="48" Height="62" Background="{DynamicResource AppCanvasBrush}" CornerRadius="7">
+                                        <Image Source="{Binding OriginalImage}" Stretch="Uniform" Margin="3"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
+                                        <TextBlock FontWeight="SemiBold">
+                                            <TextBlock.Inlines><Run Text="{loc:Loc Page}"/><Run Text=" "/><Run Text="{Binding Number, StringFormat='{}{0:D3}'}"/></TextBlock.Inlines>
+                                        </TextBlock>
+                                        <TextBlock Text="{loc:Loc Translation_Ready}" FontSize="11"
+                                                   IsVisible="{Binding IsTranslated}" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource AppSuccessBrush}"/>
+                                        <TextBlock Text="{loc:Loc Editor_Page_Not_Translated}" FontSize="11"
+                                                   IsVisible="{Binding !IsTranslated}" Classes="muted" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <Button Grid.Row="2" Classes="danger" Margin="10,0,10,10"
+                    <Button Grid.Row="2" Classes="quietDanger" Margin="10,0,10,10"
                             Content="{loc:Loc Delete_Page}" Command="{Binding DeleteSelectedPageCommand}"
                             IsEnabled="{Binding HasSelectedPage}"/>
                     <Border Grid.Row="3" Margin="10,0,10,10" Height="70" CornerRadius="9"
@@ -202,10 +188,13 @@
                             BorderBrush="{DynamicResource AppAccentBrush}" BorderThickness="1"
                             DragDrop.AllowDrop="true" DragDrop.Drop="OnPageDrop" DragDrop.DragOver="OnPageDragOver">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="3">
-                            <TextBlock TextAlignment="Center" Foreground="{DynamicResource AppAccentHoverBrush}" FontWeight="Medium">
-                                <TextBlock.Inlines><Run Text="＋  "/><Run Text="{loc:Loc Drop_Image}"/></TextBlock.Inlines>
-                            </TextBlock>
+                            <Button Classes="ghost" HorizontalAlignment="Center" Content="{Binding ImportPagesText}"
+                                    Command="{Binding AddPagesCommand}"/>
                             <TextBlock Text="{loc:Loc Image_Formats_Hint}" Classes="muted" FontSize="10"
+                                       IsVisible="{Binding ImportStatus, Converter={x:Static StringConverters.IsNullOrEmpty}}"
+                                       HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding ImportStatus}" Classes="muted" FontSize="10"
+                                       IsVisible="{Binding ImportStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                        HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Border>
@@ -215,46 +204,74 @@
 
         <!-- Persistent action/status bar -->
         <Border Grid.Row="2" Margin="14" Classes="panel" Padding="14,12">
-            <Grid>
-                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !IsTranslating}">
-                    <Grid ColumnDefinitions="*,*,*,Auto" ColumnSpacing="10" Margin="0,0,16,0"
-                          IsEnabled="{Binding HasSelectedPage}">
-                        <StackPanel Spacing="5">
-                            <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Ocr}"/>
-                            <ComboBox SelectedIndex="{Binding OcrModeIndex}">
-                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_RunAgain}"/>
-                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_PreferCache}"/>
-                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_CacheOnly}"/>
-                            </ComboBox>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="5">
-                            <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Llm}"/>
-                            <ComboBox SelectedIndex="{Binding LlmModeIndex}">
-                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_RunAgain}"/>
-                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_PreferCache}"/>
-                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_CacheOnly}"/>
-                            </ComboBox>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Spacing="5">
-                            <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Inpaint}"/>
-                            <ComboBox SelectedIndex="{Binding InpaintModeIndex}">
-                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_RunAgain}"/>
-                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_PreferCache}"/>
-                                <ComboBoxItem Content="{loc:Loc Pipeline_Mode_CacheOnly}"/>
-                            </ComboBox>
-                        </StackPanel>
-                        <StackPanel Grid.Column="3" Spacing="5">
-                            <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Order}"/>
-                            <CheckBox Content="{loc:Loc Pipeline_Order_Review}"
-                                      IsChecked="{Binding ReviewOcrOrder}"
-                                      VerticalAlignment="Center" Margin="2,5,4,0"/>
-                        </StackPanel>
-                    </Grid>
-                    <Button Grid.Column="1" Classes="primary" MinWidth="210"
+            <Grid RowDefinitions="Auto,Auto">
+                <TextBlock Text="{Binding TranslationFailure}" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Foreground="{DynamicResource AppDangerBrush}"
+                           IsVisible="{Binding TranslationFailure, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="14" IsVisible="{Binding !IsTranslating}">
+                    <Expander Header="{loc:Loc Pipeline_Options}" HorizontalAlignment="Stretch"
+                              VerticalAlignment="Top" CornerRadius="9" MinHeight="44" Padding="14,12,14,4"
+                              Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppBorderBrush}"
+                              IsEnabled="{Binding HasSelectedPage}">
+                        <Expander.Resources>
+                            <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="{StaticResource AppSurfaceRaisedColor}"/>
+                            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="{StaticResource AppSurfaceHoverColor}"/>
+                            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="{StaticResource AppSurfaceSelectedColor}"/>
+                            <SolidColorBrush x:Key="ExpanderHeaderBackgroundDisabled" Color="{StaticResource AppSurfaceColor}"/>
+                            <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="{StaticResource AppBorderColor}"/>
+                            <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPointerOver" Color="{StaticResource AppBorderStrongColor}"/>
+                            <SolidColorBrush x:Key="ExpanderHeaderBorderBrushPressed" Color="{StaticResource AppBorderStrongColor}"/>
+                            <SolidColorBrush x:Key="ExpanderHeaderBorderBrushDisabled" Color="{StaticResource AppBorderColor}"/>
+                            <SolidColorBrush x:Key="ExpanderHeaderForeground" Color="{StaticResource AppTextPrimaryColor}"/>
+                            <SolidColorBrush x:Key="ExpanderHeaderForegroundPointerOver" Color="{StaticResource AppTextPrimaryColor}"/>
+                            <SolidColorBrush x:Key="ExpanderHeaderForegroundPressed" Color="{StaticResource AppTextPrimaryColor}"/>
+                            <SolidColorBrush x:Key="ExpanderHeaderForegroundDisabled" Color="{StaticResource AppTextMutedColor}"/>
+                            <SolidColorBrush x:Key="ExpanderChevronBackground" Color="Transparent"/>
+                            <SolidColorBrush x:Key="ExpanderChevronBackgroundPointerOver" Color="Transparent"/>
+                            <SolidColorBrush x:Key="ExpanderChevronBackgroundPressed" Color="Transparent"/>
+                            <SolidColorBrush x:Key="ExpanderChevronBackgroundDisabled" Color="Transparent"/>
+                        </Expander.Resources>
+                        <Expander.ContentTransition>
+                            <CrossFade Duration="0:00:00.15"/>
+                        </Expander.ContentTransition>
+                        <WrapPanel Orientation="Horizontal">
+                            <StackPanel Spacing="5" Margin="0,0,12,8">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Ocr}"/>
+                                <ComboBox SelectedIndex="{Binding OcrModeIndex}">
+                                    <ComboBoxItem Content="{loc:Loc Pipeline_Mode_RunAgain}"/>
+                                    <ComboBoxItem Content="{loc:Loc Pipeline_Mode_PreferCache}"/>
+                                    <ComboBoxItem Content="{loc:Loc Pipeline_Mode_CacheOnly}"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Spacing="5" Margin="0,0,12,8">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Llm}"/>
+                                <ComboBox SelectedIndex="{Binding LlmModeIndex}">
+                                    <ComboBoxItem Content="{loc:Loc Pipeline_Mode_RunAgain}"/>
+                                    <ComboBoxItem Content="{loc:Loc Pipeline_Mode_PreferCache}"/>
+                                    <ComboBoxItem Content="{loc:Loc Pipeline_Mode_CacheOnly}"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Spacing="5" Margin="0,0,12,8">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Inpaint}"/>
+                                <ComboBox SelectedIndex="{Binding InpaintModeIndex}">
+                                    <ComboBoxItem Content="{loc:Loc Pipeline_Mode_RunAgain}"/>
+                                    <ComboBoxItem Content="{loc:Loc Pipeline_Mode_PreferCache}"/>
+                                    <ComboBoxItem Content="{loc:Loc Pipeline_Mode_CacheOnly}"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Spacing="5" Margin="0,0,12,8">
+                                <TextBlock Classes="eyebrow" Text="{loc:Loc Pipeline_Order}"/>
+                                <CheckBox Content="{loc:Loc Pipeline_Order_Review}"
+                                          IsChecked="{Binding ReviewOcrOrder}"
+                                          VerticalAlignment="Center" Margin="2,5,4,0"/>
+                            </StackPanel>
+                        </WrapPanel>
+                    </Expander>
+                    <Button Grid.Column="1" Classes="primary" MinWidth="210" VerticalAlignment="Top"
                             Content="{Binding TranslateActionText}" Command="{Binding TranslatePageCommand}"
-                            IsEnabled="{Binding HasSelectedPage}"/>
+                            IsEnabled="{Binding CanStartTranslation}"/>
                 </Grid>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="18" IsVisible="{Binding IsTranslating}">
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="18" IsVisible="{Binding IsTranslating}">
                     <StackPanel Spacing="7">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Text="{Binding TranslationStatus}" FontWeight="Medium"/>
@@ -269,4 +286,4 @@
             </Grid>
         </Border>
     </Grid>
-</Window>
+</UserControl>

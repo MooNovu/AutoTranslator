@@ -1,15 +1,17 @@
 using AutoTranslator.ViewModels.Pages;
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Styling;
 using System;
+using System.Linq;
+using System.Threading;
 
-namespace AutoTranslator;
+namespace AutoTranslator.Views.Pages;
 
-
-public partial class ProjectEditorView : Window
+public partial class ProjectEditorView : UserControl
 {
     private const double MinZoom = 0.25;
     private const double MaxZoom = 5.0;
@@ -22,6 +24,17 @@ public partial class ProjectEditorView : Window
     private Point _lastPointerPosition;
     private readonly ScaleTransform _imageScaleTransform;
     private readonly TranslateTransform _imageTranslateTransform;
+    private ProjectEditorViewModel? _editor;
+    private CancellationTokenSource? _previewAnimationCancellation;
+    private static readonly Animation PreviewFade = new()
+    {
+        Duration = TimeSpan.FromMilliseconds(140),
+        Children =
+        {
+            new KeyFrame { Cue = new Cue(0), Setters = { new Setter(OpacityProperty, 0.7) } },
+            new KeyFrame { Cue = new Cue(1), Setters = { new Setter(OpacityProperty, 1.0) } }
+        }
+    };
 
     public ProjectEditorView()
     {
@@ -30,14 +43,47 @@ public partial class ProjectEditorView : Window
         _imageTranslateTransform = new TranslateTransform();
         ZoomableImage.RenderTransform = _imageScaleTransform;
         ImagePanHost.RenderTransform = _imageTranslateTransform;
+        ZoomableImage.PropertyChanged += OnPreviewImageChanged;
     }
 
-    protected override void OnClosed(EventArgs e)
+    protected override void OnDataContextChanged(EventArgs e)
     {
-        if (DataContext is ProjectEditorViewModel vm && vm.IsTranslating)
-            vm.CancelTranslationCommand.Execute(null);
+        base.OnDataContextChanged(e);
+        if (DataContext is ProjectEditorViewModel editor)
+            _editor = editor;
+    }
 
-        base.OnClosed(e);
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _previewAnimationCancellation?.Cancel();
+        _editor?.CloseEditor();
+        _editor = null;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private async void OnPreviewImageChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property != Image.SourceProperty)
+            return;
+
+        _previewAnimationCancellation?.Cancel();
+        if (ZoomableImage.Source is null || VisualRoot is null)
+            return;
+
+        using var cancellation = new CancellationTokenSource();
+        _previewAnimationCancellation = cancellation;
+        try
+        {
+            await PreviewFade.RunAsync(ZoomableImage, cancellation.Token);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (_previewAnimationCancellation == cancellation)
+                _previewAnimationCancellation = null;
+        }
     }
 
     private bool IsHandToolActive => HandToolButton.IsChecked == true;
@@ -185,28 +231,22 @@ public partial class ProjectEditorView : Window
 
     private void OnPageDragOver(object? sender, DragEventArgs e)
     {
-        if (e.DataTransfer.Contains(DataFormat.File))
-            e.DragEffects = DragDropEffects.Copy;
-        else
-            e.DragEffects = DragDropEffects.None;
+        e.DragEffects = DataContext is ProjectEditorViewModel { CanImportPages: true } &&
+            e.DataTransfer.Contains(DataFormat.File)
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
     }
 
     private async void OnPageDrop(object? sender, DragEventArgs e)
     {
-        if (!e.DataTransfer.Contains(DataFormat.File))
+        if (DataContext is not ProjectEditorViewModel { CanImportPages: true } vm)
             return;
 
         var files = e.DataTransfer.TryGetFiles();
         if (files == null)
             return;
 
-        foreach (var file in files)
-        {
-            if (file.Path.LocalPath is { } path &&
-                DataContext is ProjectEditorViewModel vm)
-            {
-                await vm.AddPageFromFileAsync(path);
-            }
-        }
+        e.Handled = true;
+        await vm.ImportPagesAsync(files.Where(file => file.Path.IsFile).Select(file => file.Path.LocalPath).ToArray());
     }
 }

@@ -38,6 +38,20 @@ public static class ProjectHelper
     public static string FormatChapterFolder(int chapterNumber, string chapterName)
         => $"{chapterNumber:D3}{ChapterSeparator}{chapterName}";
 
+    public static string? FindChapterDirectory(Project project, int chapterNumber)
+    {
+        if (!Directory.Exists(project.FolderPath))
+            return null;
+
+        return Directory.EnumerateDirectories(project.FolderPath).FirstOrDefault(path =>
+        {
+            var name = Path.GetFileName(path);
+            var separator = name.IndexOf(ChapterSeparator, StringComparison.Ordinal);
+            return separator > 0 && int.TryParse(name.AsSpan(0, separator), out var number) &&
+                number == chapterNumber;
+        });
+    }
+
     public static string FormatPageFile(int pageNumber, bool translated)
         => $"{pageNumber:D3}{(translated ? TranslatedImageSuffix : OriginalImageSuffix)}{ImageExtension}";
 

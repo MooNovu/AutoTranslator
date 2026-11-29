@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:AutoTranslator.ViewModels.Pages"
+        xmlns:views="using:AutoTranslator.Views.Pages"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" 
@@ -8,16 +9,24 @@
         d:DesignHeight="680"
         x:Class="AutoTranslator.Views.Pages.MainWindow"
         x:DataType="vm:MainViewModel"
-        Width="960"
-        Height="680"
-        MinWidth="720"
-        MinHeight="520"
+        Width="1200"
+        Height="780"
+        MinWidth="900"
+        MinHeight="600"
         WindowStartupLocation="CenterScreen"
         Icon="/Assets/AppIcon.ico"
         Title="Auto Translator">
 
-    <Grid>
-        <ContentControl Content="{Binding CurrentPage}" />
-    </Grid>
+    <TransitioningContentControl Content="{Binding CurrentPage}" ClipToBounds="True"
+                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+        <TransitioningContentControl.PageTransition>
+            <CrossFade Duration="0:00:00.18"/>
+        </TransitioningContentControl.PageTransition>
+        <TransitioningContentControl.DataTemplates>
+            <DataTemplate DataType="vm:ProjectSelectionViewModel"><views:ProjectSelectionView/></DataTemplate>
+            <DataTemplate DataType="vm:ProjectEditorViewModel"><views:ProjectEditorView/></DataTemplate>
+            <DataTemplate DataType="vm:SettingsViewModel"><views:SettingsView/></DataTemplate>
+        </TransitioningContentControl.DataTemplates>
+    </TransitioningContentControl>
 
 </Window>

@@ -1,13 +1,10 @@
 ﻿using AutoTranslator.Models;
-using AutoTranslator.Services;
 using AutoTranslator.Services.Interfaces;
-using AutoTranslator.Services.Static;
 using AutoTranslator.ViewModels.Base;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using System;
-using System.Reflection;
 using System.Threading.Tasks;
 
 namespace AutoTranslator.ViewModels.Pages;
@@ -28,7 +25,7 @@ public partial class MainViewModel : ViewModelBase
     {
         _windowService = serviceProvider.GetRequiredService<IWindowService>();
 
-        Title = "AutoTranslotor";
+        Title = "AutoTranslator";
 
         NavigateTo<ProjectSelectionViewModel>();
     }
@@ -43,19 +40,15 @@ public partial class MainViewModel : ViewModelBase
             OpenEditor(project);
         }
     }
-    [RelayCommand]
-    private void ExitApplication()
-    {
-        //TODO проверка сохранности изменений
-        Environment.Exit(0);
-    }
-
     private void OpenEditor(Project? project)
     {
-        if (project == null) return;
+        if (project is null)
+            return;
 
-        _windowService.OpenEditor(project);
-        _windowService.CloseCurrentWindow(this);
+        var editor = ServiceProvider.GetRequiredService<ProjectEditorViewModel>();
+        editor.GoBack = NavigateTo<ProjectSelectionViewModel>;
+        editor.LoadProject(project);
+        NavigateTo(editor);
     }
 
     /// <summary>
@@ -64,23 +57,24 @@ public partial class MainViewModel : ViewModelBase
     private void NavigateTo<T>() where T : ViewModelBase
     {
         var newPage = ServiceProvider.GetRequiredService<T>();
-        if (newPage == null) return;
-
         if (newPage is SettingsViewModel settingsVm)
         {
-            settingsVm.GoBack = () => NavigateTo<ProjectSelectionViewModel>();
+            settingsVm.GoBack = NavigateTo<ProjectSelectionViewModel>;
         }
         if (newPage is ProjectSelectionViewModel projectVm)
         {
             projectVm.OpenSettings = () => NavigateTo<SettingsViewModel>();
-            projectVm.OpenProject = (project) => OpenEditor(project);
+            projectVm.OpenProject = OpenEditor;
             projectVm.OpenCreateProjectDialog = async () => await CreateNewProject();
         }
 
-        CurrentPage?.OnNavigatedFromAsync();
+        NavigateTo(newPage);
+    }
 
+    private void NavigateTo(ViewModelBase newPage)
+    {
+        _ = CurrentPage?.OnNavigatedFromAsync();
         CurrentPage = newPage;
-
-        newPage.OnNavigatedToAsync();
+        _ = newPage.OnNavigatedToAsync();
     }
 }

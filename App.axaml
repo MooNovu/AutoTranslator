@@ -20,7 +20,11 @@
     </Application.Resources>
 
     <Application.Styles>
-        <FluentTheme DensityStyle="Compact"/>
+        <FluentTheme DensityStyle="Compact">
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Dark" Accent="{StaticResource AppAccentColor}"/>
+            </FluentTheme.Palettes>
+        </FluentTheme>
         <StyleInclude Source="avares://AutoTranslator/Assets/Styles/Controls.axaml"/>
     </Application.Styles>
 

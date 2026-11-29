@@ -24,6 +24,7 @@ public class AppSettings
     [JsonIgnore] public Localizations Localizations { get; set; }
     public Language InterfaceLanguage { get; set; } = Language.Russian;
     public string? DefaultFontFileName { get; set; } = "AnimeAce2.ttf";
+    public bool ShowLlmErrorDetails { get; set; }
 
     public OcrSettings Ocr { get; set; } = new();
     public LlmSettings Llm { get; set; } = new();

@@ -34,15 +34,18 @@ public class SettingsService : ISettingsService
         Settings.Localizations = new(Settings.LocalizationFolder);
     }
 
-    public async Task SaveAsync()
+    public Task SaveAsync() => SaveAsync(Settings);
+
+    public async Task SaveAsync(AppSettings settings)
     {
         await _saveLock.WaitAsync();
         try
         {
-            var json = JsonSerializer.Serialize(Settings, JsonOptionsProvider.Default);
+            var json = JsonSerializer.Serialize(settings, JsonOptionsProvider.Default);
             var temporaryPath = _filePath + ".tmp";
             await File.WriteAllTextAsync(temporaryPath, json);
             File.Move(temporaryPath, _filePath, overwrite: true);
+            Settings = settings;
         }
         finally
         {

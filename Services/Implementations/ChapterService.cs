@@ -7,7 +7,6 @@ using System.Collections.Generic;
 using System.Linq;
 using AutoTranslator.Services.Static;
 using AutoTranslator.ViewModels.EditorModels;
-using System.Diagnostics;
 
 namespace AutoTranslator.Services.Implementations;
 
@@ -22,21 +21,15 @@ public class ChapterService : IChapterService
         return Task.CompletedTask;
     }
 
-    public async Task DeleteChapterAsync(Project project, int number)
+    public Task DeleteChapterAsync(Project project, int number)
     {
         ArgumentNullException.ThrowIfNull(project);
 
-        if (!Directory.Exists(project.FolderPath))
-            return;
-
-        var chapterFolder = Directory.GetDirectories(project.FolderPath)
-            .FirstOrDefault(d => Path.GetFileName(d)
-                .StartsWith(number.ToString("D3")));
-
-        if (chapterFolder != null && Directory.Exists(chapterFolder))
+        var chapterFolder = ProjectHelper.FindChapterDirectory(project, number);
+        if (chapterFolder is not null)
             Directory.Delete(chapterFolder, true);
 
-        await Task.CompletedTask;
+        return Task.CompletedTask;
     }
 
     public List<ChapterInfo> GetAllChapters(Project project)
@@ -52,8 +45,7 @@ public class ChapterService : IChapterService
         {
             var folderName = Path.GetFileName(dir);
 
-            // формат: 001 - Название
-            var parts = folderName.Split("_", StringSplitOptions.None);
+            var parts = folderName.Split(ProjectHelper.ChapterSeparator, 2, StringSplitOptions.None);
             if (parts.Length < 2)
                 continue;
 

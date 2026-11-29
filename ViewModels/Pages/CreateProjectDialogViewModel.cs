@@ -67,16 +67,17 @@ public partial class CreateProjectDialogViewModel(IServiceProvider serviceProvid
     {
         if (string.IsNullOrWhiteSpace(ProjectName))
         {
-            ShowMessage(_localizationService["Error_Set_Project_Name"]);
+            StatusMessage = _localizationService["Error_Set_Project_Name"];
             return;
         }
 
         if (SelectedSourceLanguage == SelectedTargetLanguage)
         {
-            ShowMessage(_localizationService["Error_Equal_Language"]);
+            StatusMessage = _localizationService["Error_Equal_Language"];
             return;
         }
 
+        StatusMessage = null;
         IsBusy = true;
 
         try
@@ -93,7 +94,7 @@ public partial class CreateProjectDialogViewModel(IServiceProvider serviceProvid
         }
         catch (Exception ex)
         {
-            ShowMessage($"{_localizationService["Error_While_Creating_Project"]}: {ex.Message}");
+            StatusMessage = $"{_localizationService["Error_While_Creating_Project"]}: {ex.Message}";
         }
         finally
         {

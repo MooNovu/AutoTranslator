@@ -1,11 +1,10 @@
-﻿using AutoTranslator.Models;
+using AutoTranslator.Models;
+using SixLabors.ImageSharp;
 using System;
 using System.Collections.Generic;
-using SixLabors.ImageSharp;
 using System.Linq;
 
 namespace AutoTranslator.Services.Static;
-
 
 public static class OcrGrouping
 {
@@ -15,72 +14,59 @@ public static class OcrGrouping
         int horizontalThreshold = 30,
         double minConfidence = 0.8)
     {
-        if (blocks == null || blocks.Count == 0) return [];
+        if (blocks == null || blocks.Count == 0)
+            return [];
 
+        var sorted = blocks.Where(block => block.Confidence >= minConfidence)
+            .OrderBy(block => block.Y)
+            .ThenBy(block => block.X);
+        var groups = new List<List<OcrWord>>();
 
-        var validBlocks = blocks.Where(b => b.Confidence >= minConfidence).ToList();
-
-        var sorted = validBlocks.OrderBy(b => b.Y).ThenBy(b => b.X).ToList();
-        var merged = new List<MergedBlock>();
-        var used = new HashSet<int>();
-
-        for (int i = 0; i < sorted.Count; i++)
+        foreach (var line in sorted)
         {
-            if (used.Contains(i)) continue;
-
-            var current = sorted[i];
-            var group = new List<OcrWord> { current };
-
-            int x1 = current.X;
-            int y1 = current.Y;
-            int x2 = current.X + current.Width;
-            int y2 = current.Y + current.Height;
-
-            for (int j = i + 1; j < sorted.Count; j++)
+            List<OcrWord>? bestGroup = null;
+            var bestDistance = (Horizontal: double.PositiveInfinity, Vertical: int.MaxValue);
+            foreach (var group in groups)
             {
-                if (used.Contains(j)) continue;
+                var previousLine = group[^1];
+                int verticalGap = line.Y - (previousLine.Y + previousLine.Height);
+                int horizontalOverlap = Math.Min(line.X + line.Width, previousLine.X + previousLine.Width)
+                    - Math.Max(line.X, previousLine.X);
 
-                var next = sorted[j];
+                // Compare consecutive lines so a wide block cannot pull in a neighboring column.
+                double requiredOverlap = Math.Min(line.Width, previousLine.Width) * 0.2;
+                if (verticalGap >= verticalThreshold || horizontalOverlap <= 0 || horizontalOverlap < requiredOverlap)
+                    continue;
 
-                int verticalGap = next.Y - y2;
+                double centerDistance = Math.Abs(
+                    (line.X + line.Width / 2.0) - (previousLine.X + previousLine.Width / 2.0));
+                var distance = (centerDistance, Math.Abs(verticalGap));
+                if (distance.CompareTo(bestDistance) >= 0)
+                    continue;
 
-                double currentCenterX = (x1 + x2) / 2.0;
-                double nextCenterX = next.X + next.Width / 2.0;
-
-                bool horizontalOverlap = Math.Min(x2, next.X + next.Width) - Math.Max(x1, next.X) > 0;
-
-                bool alignedHorizontal = Math.Abs(currentCenterX - nextCenterX) <
-                    Math.Max(x2 - x1, next.Width) * 0.5;
-
-                if (verticalGap < verticalThreshold && (horizontalOverlap || alignedHorizontal))
-                {
-                    group.Add(next);
-                    used.Add(j);
-
-                    x1 = Math.Min(x1, next.X);
-                    y1 = Math.Min(y1, next.Y);
-                    x2 = Math.Max(x2, next.X + next.Width);
-                    y2 = Math.Max(y2, next.Y + next.Height);
-                }
+                bestDistance = distance;
+                bestGroup = group;
             }
 
-            group = [.. group.OrderBy(b => b.Y).ThenBy(b => b.X)];
+            if (bestGroup is null)
+                groups.Add([line]);
+            else
+                bestGroup.Add(line);
+        }
 
-            string mergedText = string.Join(" ", group.Select(b => b.Text.Trim()));
-
-
-            double avgConfidence = group.Average(b => b.Confidence);
-
+        var merged = new List<MergedBlock>(groups.Count);
+        foreach (var group in groups)
+        {
+            int left = group.Min(line => line.X);
+            int top = group[0].Y;
+            int right = group.Max(line => line.X + line.Width);
+            int bottom = group.Max(line => line.Y + line.Height);
             merged.Add(new MergedBlock
             {
-                Text = mergedText,
-                Bounds = new Rectangle(
-                    x1, y1,
-                    x2 - x1,
-                    y2 - y1
-                ),
-                Confidence = avgConfidence,
-                OriginalBlocks = [.. group]
+                Text = string.Join(" ", group.Select(line => line.Text.Trim())),
+                Bounds = new Rectangle(left, top, right - left, bottom - top),
+                Confidence = group.Average(line => line.Confidence),
+                OriginalBlocks = group
             });
         }
 

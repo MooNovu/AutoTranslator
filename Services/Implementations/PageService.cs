@@ -2,6 +2,11 @@
 using AutoTranslator.Services.Interfaces;
 using AutoTranslator.Services.Static;
 using AutoTranslator.ViewModels.EditorModels;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Formats.Png;
+using SixLabors.ImageSharp.Formats.Webp;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -24,9 +29,21 @@ public class PageService : IPageService
 
         var fileName = ProjectHelper.FormatPageFile(page, false);
         var path = Path.Combine(chapterFolder, fileName);
+        var temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
 
-        await using var fs = new FileStream(path, FileMode.Create);
-        await stream.CopyToAsync(fs);
+        using var image = await Image.LoadAsync(stream);
+        if (image.Metadata.DecodedImageFormat is not (PngFormat or JpegFormat or WebpFormat))
+            throw new UnknownImageFormatException("Expected a PNG, JPEG or WebP image.");
+
+        try
+        {
+            await image.SaveAsPngAsync(temporaryPath);
+            File.Move(temporaryPath, path);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
     }
     public int GetNextPageNumber(Project project, int chapterNumber)
     {
@@ -43,7 +60,7 @@ public class PageService : IPageService
         int pageNumber,
         PageStatus status)
     {
-        var chapterDir = FindChapterDirectory(project, chapterNumber);
+        var chapterDir = ProjectHelper.FindChapterDirectory(project, chapterNumber);
         if (chapterDir == null)
             return null;
 
@@ -109,26 +126,15 @@ public class PageService : IPageService
 
     private static string FindChapter(Project project, int number)
     {
-        return Directory.GetDirectories(project.FolderPath!)
-            .First(d => Path.GetFileName(d)
-            .StartsWith(number.ToString("D3")));
-    }
-    private static string? FindChapterDirectory(Project project, int number)
-    {
-        if (!Directory.Exists(project.FolderPath))
-            return null;
-
-        return Directory.GetDirectories(project.FolderPath)
-            .FirstOrDefault(d =>
-                Path.GetFileName(d)
-                    .StartsWith(number.ToString("D3")));
+        return ProjectHelper.FindChapterDirectory(project, number)
+            ?? throw new DirectoryNotFoundException();
     }
 
     public List<PageInfo> GetPages(Project project, int chapterNumber)
     {
         var result = new List<PageInfo>();
 
-        var chapterDir = FindChapterDirectory(project, chapterNumber);
+        var chapterDir = ProjectHelper.FindChapterDirectory(project, chapterNumber);
         if (chapterDir == null)
             return result;
 

@@ -10,13 +10,13 @@
              x:Class="AutoTranslator.Views.Pages.SettingsView"
              x:DataType="vm:SettingsViewModel">
 
-    <Grid RowDefinitions="Auto,*,Auto">
-        <Border Background="{DynamicResource AppSurfaceBrush}"
+    <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="196,*">
+        <Border Grid.ColumnSpan="2" Background="{DynamicResource AppSurfaceBrush}"
                 BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,0,1"
                 Padding="24,16">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
                 <Button Classes="icon ghost" Content="←" ToolTip.Tip="{loc:Loc Back}"
-                        Command="{Binding BackCommand}"/>
+                        Command="{Binding BackCommand}" IsEnabled="{Binding !SaveSettingsCommand.IsRunning}"/>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Classes="heading" Text="{loc:Loc Settings}"/>
                     <TextBlock Classes="secondary" Text="{loc:Loc Settings_Subtitle}" FontSize="12"/>
@@ -24,10 +24,20 @@
             </Grid>
         </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Width="720" HorizontalAlignment="Center" Margin="28" Spacing="18">
+        <Border Grid.Row="1" Classes="panel" Padding="8" VerticalAlignment="Top" Margin="28,24,0,0">
+            <StackPanel Spacing="3">
+                <Button Classes="sectionLink" Content="{loc:Loc General}" Tag="{Binding #GeneralSection}" Click="OnSectionClick"/>
+                <Button Classes="sectionLink" Content="{loc:Loc Fonts_Library}" Tag="{Binding #FontsSection}" Click="OnSectionClick"/>
+                <Button Classes="sectionLink" Content="{loc:Loc Ocr}" Tag="{Binding #OcrSection}" Click="OnSectionClick"/>
+                <Button Classes="sectionLink" Content="{loc:Loc Text_Erasing}" Tag="{Binding #ErasingSection}" Click="OnSectionClick"/>
+                <Button Classes="sectionLink" Content="{loc:Loc Llm}" Tag="{Binding #LlmSection}" Click="OnSectionClick"/>
+            </StackPanel>
+        </Border>
+        <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" Grid.Column="1" Margin="24,0,28,0"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsEnabled="{Binding !IsBusy}">
+            <StackPanel x:Name="SettingsSections" MaxWidth="780" Margin="0,24,14,24" Spacing="16">
                 <!-- General -->
-                <Border Classes="panel" Padding="22">
+                <Border x:Name="GeneralSection" Classes="panel" Padding="22">
                     <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" RowSpacing="18">
                         <StackPanel>
                             <TextBlock Classes="heading" Text="{loc:Loc General}"/>
@@ -54,7 +64,7 @@
                 </Border>
 
                 <!-- Font library -->
-                <Border Classes="panel" Padding="22">
+                <Border x:Name="FontsSection" Classes="panel" Padding="22">
                     <Grid ColumnDefinitions="170,*">
                         <StackPanel>
                             <TextBlock Classes="heading" Text="{loc:Loc Fonts_Library}"/>
@@ -87,7 +97,7 @@
                 </Border>
 
                 <!-- OCR -->
-                <Border Classes="panel" Padding="22">
+                <Border x:Name="OcrSection" Classes="panel" Padding="22">
                     <Grid ColumnDefinitions="170,*">
                         <StackPanel>
                             <TextBlock Classes="heading" Text="{loc:Loc Ocr}"/>
@@ -109,21 +119,12 @@
                                     <TextBox Text="{Binding OcrApiKey}" PasswordChar="●" Watermark="{loc:Loc Optional}"/>
                                 </StackPanel>
                             </StackPanel>
-                            <StackPanel IsVisible="{Binding IsLocalOcrSelected}" Spacing="7">
-                                <TextBlock Classes="eyebrow" Text="{loc:Loc Local_Ocr_Model_Path}"/>
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                    <TextBox Text="{Binding LocalOcrModelPath}"/>
-                                    <Button Grid.Column="1" Classes="icon" Content="▣"
-                                            ToolTip.Tip="{loc:Loc Select_Folder}"
-                                            Command="{Binding SelectOcrModelPathCommand}"/>
-                                </Grid>
-                            </StackPanel>
                         </StackPanel>
                     </Grid>
                 </Border>
 
                 <!-- Text erasing -->
-                <Border Classes="panel" Padding="22">
+                <Border x:Name="ErasingSection" Classes="panel" Padding="22">
                     <Grid ColumnDefinitions="170,*">
                         <StackPanel>
                             <TextBlock Classes="heading" Text="{loc:Loc Text_Erasing}"/>
@@ -168,7 +169,7 @@
                 </Border>
 
                 <!-- Translation model -->
-                <Border Classes="panel" Padding="22">
+                <Border x:Name="LlmSection" Classes="panel" Padding="22">
                     <Grid ColumnDefinitions="170,*">
                         <StackPanel>
                             <TextBlock Classes="heading" Text="{loc:Loc Llm}"/>
@@ -214,6 +215,7 @@
                                                Foreground="{DynamicResource AppTextSecondaryBrush}" FontSize="12"/>
                                 </Border>
                             </Grid>
+                            <CheckBox Content="{loc:Loc Llm_Show_Error_Details}" IsChecked="{Binding ShowLlmErrorDetails}"/>
                             <StackPanel Spacing="7">
                                 <TextBlock Classes="eyebrow" Text="{loc:Loc Llm_Model}"/>
                                 <ComboBox ItemsSource="{Binding AvailableLlmModels}" SelectedItem="{Binding LlmModel}"/>
@@ -245,7 +247,7 @@
                                     <TextBlock Classes="eyebrow" Text="{loc:Loc Temperature}" VerticalAlignment="Center"/>
                                     <Border Grid.Column="1" Classes="badge">
                                         <TextBlock Text="{Binding Temperature, StringFormat='{}{0:F1}'}"
-                                                   Foreground="{DynamicResource AppAccentHoverBrush}" FontWeight="SemiBold"/>
+                                                   Foreground="{DynamicResource AppAccentTextBrush}" FontWeight="SemiBold"/>
                                     </Border>
                                 </Grid>
                                 <Slider Minimum="0" Maximum="1" TickFrequency="0.1" IsSnapToTickEnabled="True"
@@ -272,13 +274,17 @@
             </StackPanel>
         </ScrollViewer>
 
-        <Border Grid.Row="2" Background="{DynamicResource AppSurfaceBrush}"
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{DynamicResource AppSurfaceBrush}"
                 BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,1,0,0" Padding="24,14">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-                <Button Content="{loc:Loc Cancel}" Command="{Binding BackCommand}"/>
-                <Button Classes="primary" MinWidth="180" Content="{loc:Loc Save_Settings}"
-                        Command="{Binding SaveSettingsCommand}" IsEnabled="{Binding !IsBusy}"/>
-            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <TextBlock Text="{Binding StatusMessage}" Classes="secondary" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                    <Button Content="{loc:Loc Cancel}" Command="{Binding BackCommand}"
+                            IsEnabled="{Binding !SaveSettingsCommand.IsRunning}"/>
+                    <Button Classes="primary" MinWidth="180" Content="{loc:Loc Save_Settings}"
+                            Command="{Binding SaveSettingsCommand}" IsEnabled="{Binding !IsBusy}"/>
+                </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

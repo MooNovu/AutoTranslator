@@ -69,12 +69,11 @@ public class TranslationOrchestrator(
         LlmTranslationCheckpoint? checkpoint = null,
         CancellationToken cancellationToken = default)
     {
-        ILlmService llmService = _llmFactory.Create();
-
         _logger.LogInformation("Starting translation of {BlockCount} blocks from {FromLang} to {ToLang}", blocks.Count, fromLang, toLang);
 
         try
         {
+            var llmService = _llmFactory.Create();
             if (_settingsService.Settings.Llm.SimplifiedMode)
             {
                 checkpoint ??= new LlmTranslationCheckpoint();
@@ -136,8 +135,8 @@ public class TranslationOrchestrator(
         }
         catch (System.Exception ex)
         {
-            _logger.LogError(ex, "Unexpected error during translation");
-            throw;
+            _logger.LogError(ex, "Unexpected error during LLM translation");
+            throw new LlmException(ex.Message, true, ex);
         }
     }
 

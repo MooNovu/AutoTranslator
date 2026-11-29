@@ -28,7 +28,8 @@
                         <TextBlock Text="⚙"/><TextBlock Text="{loc:Loc Settings}"/>
                     </StackPanel>
                 </Button>
-                <Button Grid.Column="2" Classes="primary" Command="{Binding CreateProjectCommand}">
+                <Button Grid.Column="2" Classes="primary" Command="{Binding CreateProjectCommand}"
+                        IsVisible="{Binding !ShowEmptyState}">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <TextBlock Text="＋"/><TextBlock Text="{loc:Loc Create_Project}"/>
                     </StackPanel>
@@ -36,19 +37,17 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1" Margin="32,28" RowDefinitions="Auto,Auto,*" RowSpacing="22">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                <StackPanel>
-                    <TextBlock Classes="title" Text="{loc:Loc Projects}"/>
-                    <TextBlock Classes="secondary" Margin="0,5,0,0"
-                               Text="{loc:Loc Projects_Subtitle}"/>
-                </StackPanel>
+        <Grid Grid.Row="1" Margin="32,28" RowDefinitions="Auto,Auto,*" RowSpacing="18">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
+                <TextBlock Classes="title" Text="{loc:Loc Projects}" VerticalAlignment="Center"/>
                 <Button Grid.Column="1" Classes="icon ghost" Content="↻"
                         ToolTip.Tip="{loc:Loc Refresh}"
                         Command="{Binding RefreshProjectsCommand}"/>
-                <Button Grid.Column="2" Classes="danger"
+                <Button Grid.Column="2" Classes="quietDanger"
                         Content="{loc:Loc Delete_Project}"
                         Command="{Binding DeleteSelectedProjectCommand}"/>
+                <Button Grid.Column="3" Content="{loc:Loc Open_Project}"
+                        Command="{Binding OpenSelectedProjectCommand}"/>
             </Grid>
 
             <Border Grid.Row="1" Classes="panel" Padding="14,10"
@@ -56,51 +55,58 @@
                 <TextBlock Classes="secondary" Text="{Binding StatusMessage}"/>
             </Border>
 
-            <ListBox Grid.Row="2" Classes="projectGrid" ItemsSource="{Binding Projects}"
+            <ListBox Grid.Row="2" Classes="workspaceList projectGrid" ItemsSource="{Binding Projects}"
                      SelectedItem="{Binding SelectedProject}"
+                     IsVisible="{Binding HasProjects}"
+                     DoubleTapped="OnProjectDoubleTapped" KeyDown="OnProjectKeyDown"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ScrollViewer.VerticalScrollBarVisibility="Auto">
                 <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemWidth="286"/></ItemsPanelTemplate>
+                    <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemWidth="270"/></ItemsPanelTemplate>
                 </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Border Classes="card" Width="274" MinHeight="218" Margin="0,0,12,12" Padding="20">
-                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="10">
-                                <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold"
-                                           TextTrimming="CharacterEllipsis"/>
-                                <Border Grid.Row="1" Classes="badge" HorizontalAlignment="Left">
-                                    <TextBlock Foreground="{DynamicResource AppAccentHoverBrush}" FontSize="12">
-                                        <TextBlock.Inlines>
-                                            <Run Text="{Binding SourceLanguage}"/><Run Text="  →  "/><Run Text="{Binding TargetLanguage}"/>
-                                        </TextBlock.Inlines>
-                                    </TextBlock>
-                                </Border>
-                                <TextBlock Grid.Row="2" Classes="secondary">
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+                            <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <Border Grid.Row="1" Classes="badge" HorizontalAlignment="Left">
+                                <TextBlock Foreground="{DynamicResource AppAccentTextBrush}" FontSize="12">
                                     <TextBlock.Inlines>
-                                        <Run Text="{Binding ChapterCount}"/><Run Text=" "/><Run Text="{loc:Loc Chapters_Short}"/><Run Text=" · "/>
-                                        <Run Text="{Binding TotalPageCount}"/><Run Text=" "/><Run Text="{loc:Loc Pages_Short}"/>
+                                        <Run Text="{Binding SourceLanguage}"/><Run Text="  →  "/><Run Text="{Binding TargetLanguage}"/>
                                     </TextBlock.Inlines>
                                 </TextBlock>
-                                <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding TranslationProgress}"
-                                                 VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" Classes="secondary"
-                                               Text="{Binding TranslationProgress, StringFormat='{}{0:F0}%'}"/>
-                                </Grid>
-                                <TextBlock Grid.Row="4" Classes="muted" VerticalAlignment="Bottom">
-                                    <TextBlock.Inlines>
-                                        <Run Text="{loc:Loc Last_Modified}"/><Run Text=" "/><Run Text="{Binding LastModifiedFormatted}"/>
-                                    </TextBlock.Inlines>
-                                </TextBlock>
+                            </Border>
+                            <TextBlock Grid.Row="2" Classes="secondary">
+                                <TextBlock.Inlines>
+                                    <Run Text="{Binding ChapterCount}"/><Run Text=" "/><Run Text="{loc:Loc Chapters_Short}"/><Run Text=" · "/>
+                                    <Run Text="{Binding TotalPageCount}"/><Run Text=" "/><Run Text="{loc:Loc Pages_Short}"/>
+                                </TextBlock.Inlines>
+                            </TextBlock>
+                            <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <ProgressBar MinWidth="0" Minimum="0" Maximum="100" Value="{Binding TranslationProgress}"
+                                             VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Classes="secondary"
+                                           Text="{Binding TranslationProgress, StringFormat='{}{0:F0}%'}"/>
                             </Grid>
-                        </Border>
+                            <TextBlock Grid.Row="4" Classes="muted" VerticalAlignment="Bottom">
+                                <TextBlock.Inlines>
+                                    <Run Text="{loc:Loc Last_Modified}"/><Run Text=" "/><Run Text="{Binding LastModifiedFormatted}"/>
+                                </TextBlock.Inlines>
+                            </TextBlock>
+                        </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
 
-            <Button Grid.Row="2" Classes="primary" Content="{loc:Loc Open_Project}"
-                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,20"
-                    Command="{Binding OpenSelectedProjectCommand}"/>
+            <Border Grid.Row="2" Classes="panel" Padding="32" IsVisible="{Binding ShowEmptyState}">
+                <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Classes="heading" Text="{loc:Loc Projects_Empty}" HorizontalAlignment="Center"/>
+                    <TextBlock Classes="secondary" Text="{loc:Loc Projects_Empty_Hint}"
+                               TextAlignment="Center" TextWrapping="Wrap" MaxWidth="370"/>
+                    <Button Classes="primary" Content="{loc:Loc Create_Project}" HorizontalAlignment="Center"
+                            Command="{Binding CreateProjectCommand}"/>
+                </StackPanel>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

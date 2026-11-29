@@ -8,7 +8,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using AutoTranslator.ViewModels.Pages;
-using AutoTranslator.Views.Pages;
 
 namespace AutoTranslator.Services.Implementations;
 
@@ -16,49 +15,6 @@ public class WindowService(IServiceProvider serviceProvider) : IWindowService
 {
     private readonly IServiceProvider _serviceProvider = serviceProvider;
 
-    public void CloseCurrentWindow(object viewModel)
-    {
-        var window = GetWindowByViewModel(viewModel);
-        window?.Close();
-    }
-    private Window? GetWindowByViewModel(object viewModel)
-    {
-        return Application.Current?
-            .ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop
-            ? desktop.Windows.FirstOrDefault(w => w.DataContext == viewModel)
-            : null;
-    }
-
-    public void OpenEditor(Project project)
-    {
-        var vm = _serviceProvider.GetRequiredService<ProjectEditorViewModel>();
-        vm.LoadProject(project);
-
-        var window = new ProjectEditorView
-        {
-            DataContext = vm,
-        };
-
-        window.Show();
-    }
-
-    public async Task ReturnToProjectsAsync(object currentViewModel)
-    {
-        var mainViewModel = _serviceProvider.GetRequiredService<MainViewModel>();
-        var mainWindow = new MainWindow
-        {
-            DataContext = mainViewModel
-        };
-
-        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = mainWindow;
-
-        mainWindow.Show();
-        CloseCurrentWindow(currentViewModel);
-
-        if (mainViewModel.CurrentPage is ProjectSelectionViewModel projectSelection)
-            await projectSelection.OnNavigatedToAsync();
-    }
     public async Task<Project?> OpenNewProjectDialogAsync()
     {
         if (Application.Current?.ApplicationLifetime
@@ -93,7 +49,7 @@ public class WindowService(IServiceProvider serviceProvider) : IWindowService
             is not IClassicDesktopStyleApplicationLifetime desktop)
             return default;
 
-        var owner = desktop.Windows.FirstOrDefault(w => w.IsVisible);
+        var owner = desktop.Windows.FirstOrDefault(w => w.IsActive) ?? desktop.MainWindow;
         if (owner == null)
             return default;
 

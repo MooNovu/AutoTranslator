@@ -21,10 +21,11 @@
     <Color x:Key="AppBorderStrongColor">#444B59</Color>
     <Color x:Key="AppTextPrimaryColor">#F4F5F7</Color>
     <Color x:Key="AppTextSecondaryColor">#A5ADBC</Color>
-    <Color x:Key="AppTextMutedColor">#747D8E</Color>
+    <Color x:Key="AppTextMutedColor">#8D97A9</Color>
 
-    <Color x:Key="AppAccentColor">#7C6CF2</Color>
-    <Color x:Key="AppAccentHoverColor">#8B7CF6</Color>
+    <Color x:Key="AppAccentColor">#6B59D9</Color>
+    <Color x:Key="AppAccentHoverColor">#725DDB</Color>
+    <Color x:Key="AppAccentTextColor">#A99EFF</Color>
     <Color x:Key="AppAccentPressedColor">#6959DA</Color>
     <Color x:Key="AppAccentSoftColor">#2D294A</Color>
 
@@ -50,6 +51,7 @@
     <SolidColorBrush x:Key="AppTextMutedBrush" Color="{StaticResource AppTextMutedColor}"/>
     <SolidColorBrush x:Key="AppAccentBrush" Color="{StaticResource AppAccentColor}"/>
     <SolidColorBrush x:Key="AppAccentHoverBrush" Color="{StaticResource AppAccentHoverColor}"/>
+    <SolidColorBrush x:Key="AppAccentTextBrush" Color="{StaticResource AppAccentTextColor}"/>
     <SolidColorBrush x:Key="AppAccentPressedBrush" Color="{StaticResource AppAccentPressedColor}"/>
     <SolidColorBrush x:Key="AppAccentSoftBrush" Color="{StaticResource AppAccentSoftColor}"/>
     <SolidColorBrush x:Key="AppSuccessBrush" Color="{StaticResource AppSuccessColor}"/>
@@ -60,4 +62,43 @@
     <SolidColorBrush x:Key="AppDangerHoverBrush" Color="{StaticResource AppDangerHoverColor}"/>
     <SolidColorBrush x:Key="AppDangerSoftBrush" Color="{StaticResource AppDangerSoftColor}"/>
 
+    <ControlTheme x:Key="WorkspaceListItem" TargetType="ListBoxItem">
+        <Setter Property="Background" Value="{DynamicResource AppSurfaceRaisedBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="12"/>
+        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="FocusAdorner" Value="{x:Null}"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:00:00.14"/>
+                <BrushTransition Property="BorderBrush" Duration="0:00:00.14"/>
+            </Transitions>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+                    <ContentPresenter Name="PART_ContentPresenter"
+                                      Padding="{TemplateBinding Padding}"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+            <Setter Property="Background" Value="{DynamicResource AppSurfaceHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderStrongBrush}"/>
+        </Style>
+        <Style Selector="^:selected">
+            <Setter Property="Background" Value="{DynamicResource AppSurfaceSelectedBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+        </Style>
+        <Style Selector="^:focus-visible">
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentTextBrush}"/>
+        </Style>
+    </ControlTheme>
 </ResourceDictionary>

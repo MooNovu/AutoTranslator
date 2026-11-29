@@ -10,7 +10,21 @@ namespace AutoTranslator.Services.Implementations;
 
 public sealed class FilePickerService : IFilePicker
 {
-    public async Task<IReadOnlyList<string>> PickFontFilesAsync()
+    public Task<IReadOnlyList<string>> PickFontFilesAsync() =>
+        PickFilesAsync("Import fonts", new FilePickerFileType("Font files")
+        {
+            Patterns = ["*.ttf", "*.otf"],
+            MimeTypes = ["font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype"]
+        });
+
+    public Task<IReadOnlyList<string>> PickPageImagesAsync(string title) =>
+        PickFilesAsync(title, new FilePickerFileType("PNG, JPEG, WebP")
+        {
+            Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp"],
+            MimeTypes = ["image/png", "image/jpeg", "image/webp"]
+        });
+
+    private static async Task<IReadOnlyList<string>> PickFilesAsync(string title, FilePickerFileType filter)
     {
         if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
             return [];
@@ -21,18 +35,11 @@ public sealed class FilePickerService : IFilePicker
 
         var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Import fonts",
+            Title = title,
             AllowMultiple = true,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("Font files")
-                {
-                    Patterns = ["*.ttf", "*.otf"],
-                    MimeTypes = ["font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype"]
-                }
-            ]
+            FileTypeFilter = [filter]
         });
 
-        return files.Select(file => file.Path.LocalPath).ToList();
+        return files.Where(file => file.Path.IsFile).Select(file => file.Path.LocalPath).ToList();
     }
 }

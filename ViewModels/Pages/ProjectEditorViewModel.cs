@@ -13,12 +13,15 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using SixLabors.ImageSharp;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -30,23 +33,42 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     private readonly IProjectService _projectService = sp.GetRequiredService<IProjectService>();
     private readonly IOcrResultStore _ocrResultStore = sp.GetRequiredService<IOcrResultStore>();
     private readonly ITranslationResultStore _translationResultStore = sp.GetRequiredService<ITranslationResultStore>();
-    private readonly IWindowService _windowService = sp.GetRequiredService<IWindowService>();
     private readonly ITextEraseService _textEraseService = sp.GetRequiredService<ITextEraseService>();
     private readonly ITranslationOrchestrator _translationOrchestrator = sp.GetRequiredService<ITranslationOrchestrator>();
 
     private readonly IImageTextRenderer _imageTextRenderer = sp.GetRequiredService<IImageTextRenderer>();
     private readonly IErrorDialogService _errorDialogService = sp.GetRequiredService<IErrorDialogService>();
     private readonly ILocalizationService _localizationService = sp.GetRequiredService<ILocalizationService>();
+    private readonly IFilePicker _filePicker = sp.GetRequiredService<IFilePicker>();
+    private readonly ISettingsService _settingsService = sp.GetRequiredService<ISettingsService>();
+    private readonly ILogger<ProjectEditorViewModel> _logger = sp.GetRequiredService<ILogger<ProjectEditorViewModel>>();
     private CancellationTokenSource? _translationCancellation;
+    private EditorPosition? _savedPosition;
+    private bool _isClosed;
+
+    public Action? GoBack { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditContent), nameof(CanImportPages), nameof(CanStartTranslation))]
+    [NotifyCanExecuteChangedFor(nameof(AddPagesCommand), nameof(DeleteChapterCommand))]
     private bool _isTranslating;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditContent), nameof(CanImportPages), nameof(CanStartTranslation), nameof(ImportPagesText))]
+    [NotifyCanExecuteChangedFor(nameof(AddPagesCommand), nameof(DeleteChapterCommand))]
+    private bool _isImportingPages;
+
+    [ObservableProperty]
+    private string? _importStatus;
 
     [ObservableProperty]
     private double _translationProgress;
 
     [ObservableProperty]
     private string _translationStatus = string.Empty;
+
+    [ObservableProperty]
+    private string? _translationFailure;
 
     [ObservableProperty]
     private int _ocrModeIndex = (int)PipelineStageMode.PreferCache;
@@ -75,12 +97,31 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     public ObservableCollection<ChapterInfo> Chapters { get; } = [];
     public ObservableCollection<PageInfo> Pages { get; } = [];
     public bool HasSelectedPage => SelectedPage is not null;
+    public bool CanEditContent => !IsTranslating && !IsImportingPages;
+    public bool CanImportPages => CanEditContent && SelectedChapter is not null;
+    public bool CanStartTranslation => CanEditContent && SelectedPage?.OriginalImage is not null;
+    public string ImportPagesText => _localizationService[IsImportingPages ? "Import_Pages_In_Progress" : "Import_Pages"];
+
+    public string EmptyPreviewTitle => _localizationService[EmptyPreviewKey];
+    public string EmptyPreviewHint => _localizationService[$"{EmptyPreviewKey}_Hint"];
+
+    private string EmptyPreviewKey => (SelectedChapter, SelectedPage, CurrentViewMode) switch
+    {
+        (null, _, _) when Chapters.Count == 0 => "Editor_Create_First_Chapter",
+        (null, _, _) => "Editor_Select_Chapter",
+        (_, null, _) when Pages.Count == 0 => "Editor_Empty_Chapter",
+        (_, null, _) => "Select_Page",
+        (_, _, PageStatus.Cleaned) => "Editor_Cleaned_Unavailable",
+        (_, _, PageStatus.Done) => "Editor_Translation_Unavailable",
+        _ => "Editor_Original_Unavailable"
+    };
     public string TranslateActionText => SelectedPage?.IsTranslated == true
             ? _localizationService["Retranslate_Page"]
             : _localizationService["Translate_Page"];
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(OpenChapterFolderCommand))]
+    [NotifyPropertyChangedFor(nameof(CanImportPages))]
+    [NotifyCanExecuteChangedFor(nameof(OpenChapterFolderCommand), nameof(AddPagesCommand), nameof(DeleteChapterCommand))]
     private ChapterInfo? _selectedChapter;
 
     [ObservableProperty]
@@ -94,15 +135,12 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanOpenChapterFolder))]
     private async Task OpenChapterFolderAsync()
     {
-        if (Project?.FolderPath is not { } projectFolder || SelectedChapter is null)
+        if (Project is not { FolderPath: not null } project || SelectedChapter is not { } chapter)
             return;
 
         try
         {
-            var chapterFolder = Directory.EnumerateDirectories(projectFolder)
-                .FirstOrDefault(directory =>
-                    int.TryParse(Path.GetFileName(directory).Split(ProjectHelper.ChapterSeparator)[0], out var number)
-                    && number == SelectedChapter.Number);
+            var chapterFolder = ProjectHelper.FindChapterDirectory(project, chapter.Number);
             if (chapterFolder is null)
                 throw new DirectoryNotFoundException(_localizationService["Chapter_Folder_Not_Found"]);
 
@@ -136,40 +174,36 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     }
     private void UpdateCurrentImage()
     {
-        CurrentImage?.Dispose();
-        if (SelectedPage == null || SelectedChapter == null)
+        var previousImage = CurrentImage;
+        var path = SelectedChapter is { } chapter && SelectedPage is { } page && Project is { } project
+            ? _pageService.GetPageImagePath(project, chapter.Number, page.Number, CurrentViewMode)
+            : null;
+        CurrentImage = LoadBitmap(path);
+        previousImage?.Dispose();
+        NotifyEmptyPreviewChanged();
+    }
+
+    private Bitmap? LoadBitmap(string? path, bool thumbnail = false)
+    {
+        if (path is null)
+            return null;
+
+        try
         {
-            CurrentImage = null;
-            return;
+            using var stream = File.OpenRead(path);
+            return thumbnail ? Bitmap.DecodeToWidth(stream, 152) : new Bitmap(stream);
         }
-
-        string? path = CurrentViewMode switch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
-            PageStatus.Original =>
-                _pageService.GetPageImagePath(Project!,
-                    SelectedChapter.Number,
-                    SelectedPage.Number,
-                    PageStatus.Original),
+            _logger.LogWarning(ex, "Could not load page image {Path}", path);
+            return null;
+        }
+    }
 
-            PageStatus.Cleaned =>
-                _pageService.GetPageImagePath(Project!,
-                    SelectedChapter.Number,
-                    SelectedPage.Number, 
-                    PageStatus.Cleaned),
-
-            PageStatus.Done =>
-                _pageService.GetPageImagePath(Project!,
-                    SelectedChapter.Number,
-                    SelectedPage.Number, 
-                    PageStatus.Done),
-
-            _ => null
-        };
-
-        if (path != null && File.Exists(path))
-            CurrentImage = new Bitmap(path);
-        else
-            CurrentImage = null;
+    private void NotifyEmptyPreviewChanged()
+    {
+        OnPropertyChanged(nameof(EmptyPreviewTitle));
+        OnPropertyChanged(nameof(EmptyPreviewHint));
     }
 
     [RelayCommand]
@@ -182,6 +216,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
         if (context is null)
             return;
 
+        TranslationFailure = null;
         IsTranslating = true;
         _translationCancellation = new CancellationTokenSource();
 
@@ -194,9 +229,20 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                     await ExecuteTranslationAsync(context, _translationCancellation.Token);
                     break;
                 }
-                catch (OperationCanceledException) when (_translationCancellation.IsCancellationRequested)
+                catch (Exception) when (_translationCancellation.IsCancellationRequested)
                 {
                     break;
+                }
+                catch (LlmException ex)
+                {
+                    if (!_settingsService.Settings.ShowLlmErrorDetails ||
+                        !await _errorDialogService.ShowAsync(_localizationService["Error_Title"], ex.Message, ex.CanRetry))
+                    {
+                        TranslationFailure = _localizationService["Llm_Translation_Failed"];
+                        break;
+                    }
+
+                    TranslationStatus = _localizationService["Translation_Status_Retrying"];
                 }
                 catch (ServiceException ex)
                 {
@@ -243,52 +289,47 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task BackToProjectsAsync()
+    private void BackToProjects()
     {
+        if (IsImportingPages)
+            return;
+
         _translationCancellation?.Cancel();
-        await _windowService.ReturnToProjectsAsync(this);
+        SaveEditorPosition();
+        GoBack?.Invoke();
     }
 
     [RelayCommand]
     private async Task DeleteSelectedPageAsync()
     {
-        if (IsTranslating || Project is null || SelectedChapter is null || SelectedPage is null)
+        if (!CanEditContent || Project is not { } project ||
+            SelectedChapter is not { } chapter || SelectedPage is not { } page)
             return;
 
-        var dialog = new ConfirmationDialog
-        {
-            DataContext = new ConfirmationDialogViewModel(
-                _localizationService["Delete_Page_Title"],
-                string.Format(_localizationService["Delete_Page_Confirmation"], SelectedPage.Number))
-        };
-
-        var owner = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?
-            .Windows.FirstOrDefault(window => window.DataContext == this);
-        if (owner is null || !await dialog.ShowDialog<bool>(owner))
+        if (!await ConfirmationDialog.ShowAsync(this, _localizationService["Delete_Page_Title"],
+                string.Format(_localizationService["Delete_Page_Confirmation"], page.Number)))
             return;
 
-        var page = SelectedPage;
         var pageIndex = Pages.IndexOf(page);
 
         try
         {
-            await _pageService.DeletePageAsync(Project, SelectedChapter.Number, page.Number);
-            await _projectService.SaveProjectAsync(Project);
-
-            CurrentImage?.Dispose();
-            CurrentImage = null;
+            await _pageService.DeletePageAsync(project, chapter.Number, page.Number);
+            SelectedPage = null;
+            Pages.Remove(page);
             page.OriginalImage?.Dispose();
             page.TranslatedImage?.Dispose();
-            Pages.Remove(page);
+            chapter.PageCount = Pages.Count;
 
             CurrentViewMode = PageStatus.Original;
             SelectedPage = Pages.Count == 0
                 ? null
                 : Pages[Math.Min(pageIndex, Pages.Count - 1)];
+            NotifyEmptyPreviewChanged();
+            await _projectService.SaveProjectAsync(project);
         }
         catch (Exception ex)
         {
-            LoadPages(SelectedChapter.Number);
             await _errorDialogService.ShowAsync(
                 _localizationService["Error_Title"],
                 ex.Message,
@@ -297,9 +338,7 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     }
     private bool CanTranslate()
     {
-        if (Project == null || SelectedChapter == null || SelectedPage == null)
-            return false;
-        return true;
+        return CanStartTranslation && Project is not null && SelectedChapter is not null;
     }
     private void ResetUiState()
     {
@@ -392,8 +431,8 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
                     context.ImagePath,
                     context.Blocks,
                     _localizationService);
-                var owner = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?
-                    .Windows.FirstOrDefault(window => window.DataContext == this);
+                cancellationToken.ThrowIfCancellationRequested();
+                var owner = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
                 if (owner is null)
                     return;
 
@@ -573,27 +612,104 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     public void LoadProject(Project project)
     {
         Project = project;
-        LoadChapters();
+        _savedPosition = ReadEditorPosition();
+        LoadChapters(_savedPosition?.ChapterNumber, _savedPosition?.PageNumber);
     }
 
-    private void LoadChapters()
+    public void CloseEditor()
     {
-        Chapters.Clear();
+        if (_isClosed)
+            return;
 
-        var chapters = _chapterService.GetAllChapters(Project!);
+        _isClosed = true;
+        _translationCancellation?.Cancel();
+        SaveEditorPosition();
+        ClearPages();
+    }
 
-        foreach (var ch in chapters)
+    private void SaveEditorPosition()
+    {
+        try
         {
-            Chapters.Add(new ChapterInfo(
-                ch.Number,
-                ch.Name,
-                ch.PageCount));
+            if (Project?.FolderPath is not { } folder)
+                return;
+
+            var position = SelectedChapter is { } chapter
+                ? new EditorPosition(chapter.Number, SelectedPage?.Number)
+                : null;
+            if (position == _savedPosition)
+                return;
+
+            var path = Path.Combine(folder, ".editor-position.json");
+            if (position is null)
+            {
+                File.Delete(path);
+                _savedPosition = null;
+                return;
+            }
+
+            var temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(temporaryPath, JsonSerializer.Serialize(position));
+                File.Move(temporaryPath, path, overwrite: true);
+                _savedPosition = position;
+            }
+            finally
+            {
+                File.Delete(temporaryPath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not save the editor position");
         }
     }
+
+    private EditorPosition? ReadEditorPosition()
+    {
+        if (Project?.FolderPath is not { } folder)
+            return null;
+
+        try
+        {
+            var path = Path.Combine(folder, ".editor-position.json");
+            if (!File.Exists(path))
+                return null;
+
+            return JsonSerializer.Deserialize<EditorPosition>(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _logger.LogWarning(ex, "Could not read the editor position");
+            return null;
+        }
+    }
+
+    private sealed record EditorPosition(int ChapterNumber, int? PageNumber);
+
+    private void LoadChapters(int? chapterNumber = null, int? pageNumber = null)
+    {
+        chapterNumber ??= SelectedChapter?.Number;
+        pageNumber ??= SelectedPage?.Number;
+        var chapters = _chapterService.GetAllChapters(Project!);
+
+        SelectedChapter = null;
+        Chapters.Clear();
+        foreach (var ch in chapters)
+            Chapters.Add(ch);
+
+        SelectedChapter = Chapters.FirstOrDefault(chapter => chapter.Number == chapterNumber)
+            ?? Chapters.FirstOrDefault();
+        if (SelectedChapter?.Number == chapterNumber && pageNumber is not null)
+            SelectedPage = Pages.FirstOrDefault(page => page.Number == pageNumber) ?? SelectedPage;
+        NotifyEmptyPreviewChanged();
+    }
+
     [RelayCommand]
     private async Task CreateChapterAsync()
     {
-        if (Project == null)
+        if (!CanEditContent || Project is not { } project)
             return;
 
         var dialog = new CreateChapterDialog
@@ -601,58 +717,125 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
             DataContext = new CreateChapterDialogViewModel()
         };
 
-        var owner = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)!.
-            Windows.FirstOrDefault(w => w.IsVisible);
+        var owner = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
         if (owner == null) return;
 
-        var result = await dialog.ShowDialog<bool?>(owner);
+        await dialog.ShowDialog<bool?>(owner);
 
         if (dialog.DataContext is not CreateChapterDialogViewModel vm) return;
         if (!vm.IsConfirmed || string.IsNullOrWhiteSpace(vm.ChapterName)) return;
 
         var nextNumber = Chapters.Count == 0 ? 1 : Chapters.Max(c => c.Number) + 1;
 
-        await _chapterService.CreateChapterAsync(Project, nextNumber, vm.ChapterName);
-
-        LoadChapters();
+        try
+        {
+            await _chapterService.CreateChapterAsync(project, nextNumber, vm.ChapterName);
+            LoadChapters(nextNumber);
+            await _projectService.SaveProjectAsync(project);
+        }
+        catch (Exception ex)
+        {
+            await _errorDialogService.ShowAsync(_localizationService["Error_Title"], ex.Message, false);
+        }
     }
-    [RelayCommand]
+
+    private bool CanDeleteChapter() => CanEditContent && SelectedChapter is not null;
+
+    [RelayCommand(CanExecute = nameof(CanDeleteChapter))]
     private async Task DeleteChapterAsync()
     {
-        if (Project == null)
+        if (!CanDeleteChapter() || Project is not { } project || SelectedChapter is not { } chapter)
             return;
 
-        if (SelectedChapter == null) return;
+        if (!await ConfirmationDialog.ShowAsync(this, _localizationService["Delete_Chapter"],
+                string.Format(_localizationService["Delete_Chapter_Confirmation"], chapter.Name, chapter.PageCount)))
+            return;
 
-        var number = SelectedChapter.Number;
-
-        await _chapterService.DeleteChapterAsync(Project, number);
-
-        LoadChapters();
+        try
+        {
+            var next = Chapters.FirstOrDefault(item => item.Number > chapter.Number)
+                ?? Chapters.LastOrDefault(item => item.Number < chapter.Number);
+            await _chapterService.DeleteChapterAsync(project, chapter.Number);
+            LoadChapters(next?.Number);
+            await _projectService.SaveProjectAsync(project);
+        }
+        catch (Exception ex)
+        {
+            await _errorDialogService.ShowAsync(_localizationService["Error_Title"], ex.Message, false);
+        }
     }
 
-    public async Task AddPageFromFileAsync(string filePath)
+    private bool CanAddPages() => CanImportPages;
+
+    [RelayCommand(CanExecute = nameof(CanAddPages))]
+    private async Task AddPagesAsync()
     {
-        if (Project == null || SelectedChapter == null)
-            return;
-
-        await using var fs = File.OpenRead(filePath);
-
-        var nextPage = _pageService.GetNextPageNumber(Project, SelectedChapter.Number);
-
-        await _pageService.AddPageAsync(
-            Project,
-            SelectedChapter.Number,
-            nextPage,
-            fs);
-
-        LoadPages(SelectedChapter.Number);
+        try
+        {
+            var files = await _filePicker.PickPageImagesAsync(_localizationService["Import_Pages"]);
+            await ImportPagesAsync(files);
+        }
+        catch (Exception ex)
+        {
+            await _errorDialogService.ShowAsync(_localizationService["Error_Title"], ex.Message, false);
+        }
     }
 
-    private void LoadPages(int chapterNumber)
+    public async Task ImportPagesAsync(IReadOnlyList<string> files)
+    {
+        if (!CanImportPages || Project is not { } project || SelectedChapter is not { } chapter || files.Count == 0)
+            return;
+
+        var previousPage = SelectedPage?.Number;
+        var importedCount = 0;
+        var errors = new List<string>();
+        IsImportingPages = true;
+        ImportStatus = null;
+        try
+        {
+            var firstPage = _pageService.GetNextPageNumber(project, chapter.Number);
+            foreach (var path in files)
+            {
+                try
+                {
+                    await using var stream = File.OpenRead(path);
+                    await _pageService.AddPageAsync(project, chapter.Number, firstPage + importedCount, stream);
+                    importedCount++;
+                }
+                catch (Exception ex) when (ex is UnknownImageFormatException or InvalidImageContentException)
+                {
+                    errors.Add(string.Format(_localizationService["Import_Page_Invalid_Format"], Path.GetFileName(path)));
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{Path.GetFileName(path)} — {ex.Message}");
+                }
+            }
+
+            if (importedCount > 0)
+            {
+                LoadPages(chapter, previousPage ?? firstPage);
+                await _projectService.SaveProjectAsync(project);
+            }
+        }
+        catch (Exception ex)
+        {
+            errors.Add(ex.Message);
+        }
+        finally
+        {
+            IsImportingPages = false;
+        }
+
+        ImportStatus = string.Format(_localizationService["Import_Pages_Result"], importedCount, files.Count);
+        if (errors.Count > 0)
+            await _errorDialogService.ShowAsync(_localizationService["Import_Pages"], string.Join(Environment.NewLine, errors), false);
+    }
+
+    private void LoadPages(ChapterInfo chapter, int? preferredPage = null)
     {
         ClearPages();
-
+        var chapterNumber = chapter.Number;
         var pages = _pageService.GetPages(Project!, chapterNumber);
 
         foreach (var p in pages)
@@ -662,20 +845,21 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
             string? originalPath = _pageService.GetPageImagePath(
                 Project!, chapterNumber, p.Number, PageStatus.Original);
 
-            if (originalPath != null && File.Exists(originalPath))
-                info.OriginalImage = new Bitmap(originalPath);
+            info.OriginalImage = LoadBitmap(originalPath, thumbnail: true);
 
             if (p.IsTranslated)
             {
                 string? translatedPath = _pageService.GetPageImagePath(
                     Project!, chapterNumber, p.Number, PageStatus.Done);
 
-                if (translatedPath != null && File.Exists(translatedPath))
-                    info.TranslatedImage = new Bitmap(translatedPath);
+                info.TranslatedImage = LoadBitmap(translatedPath, thumbnail: true);
             }
 
             Pages.Add(info);
         }
+        chapter.PageCount = Pages.Count;
+        SelectedPage = Pages.FirstOrDefault(page => page.Number == preferredPage) ?? Pages.FirstOrDefault();
+        NotifyEmptyPreviewChanged();
     }
     private void UpdatePage(int chapterNumber, int pageNumber)
     {
@@ -689,12 +873,15 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
 
         if (translatedPath != null && File.Exists(translatedPath))
         {
-            pageToUpdate.TranslatedImage = new Bitmap(translatedPath);
+            var previous = pageToUpdate.TranslatedImage;
+            pageToUpdate.TranslatedImage = LoadBitmap(translatedPath, thumbnail: true);
+            previous?.Dispose();
             pageToUpdate.IsTranslated = true;
         }
     }
     private void ClearPages()
     {
+        SelectedPage = null;
         foreach (var page in Pages)
         {
             page.OriginalImage?.Dispose();
@@ -704,7 +891,9 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
     }
     partial void OnSelectedPageChanged(PageInfo? value)
     {
+        TranslationFailure = null;
         OnPropertyChanged(nameof(HasSelectedPage));
+        OnPropertyChanged(nameof(CanStartTranslation));
         OnPropertyChanged(nameof(TranslateActionText));
         UpdateCurrentImage();
     }
@@ -713,11 +902,19 @@ public partial class ProjectEditorViewModel(IServiceProvider sp) : ViewModelBase
         OnPropertyChanged(nameof(IsOriginalView));
         OnPropertyChanged(nameof(IsCleanedView));
         OnPropertyChanged(nameof(IsDoneView));
+        NotifyEmptyPreviewChanged();
     }
-    partial void OnSelectedChapterChanged(ChapterInfo? value) 
-    { 
-        if (value == null) return; 
-        LoadPages(value.Number); 
+    partial void OnSelectedChapterChanged(ChapterInfo? value)
+    {
+        ImportStatus = null;
+        CurrentViewMode = PageStatus.Original;
+        if (value is not null)
+            LoadPages(value);
+        else
+        {
+            ClearPages();
+            NotifyEmptyPreviewChanged();
+        }
     }
     [RelayCommand]
     private void Refresh()

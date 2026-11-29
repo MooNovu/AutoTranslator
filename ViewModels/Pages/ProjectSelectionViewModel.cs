@@ -1,8 +1,6 @@
 ﻿using AutoTranslator.Models;
-using AutoTranslator.Services;
 using AutoTranslator.Services.Interfaces;
 using AutoTranslator.ViewModels.Base;
-using Avalonia.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,16 +13,20 @@ namespace AutoTranslator.ViewModels.Pages;
 public partial class ProjectSelectionViewModel : ViewModelBase
 {
     private readonly IProjectService _projectService;
+    private readonly ILocalizationService _localizationService;
+    private bool _projectsLoaded;
 
     public Action? OpenSettings { get; set; }
     public Action? OpenCreateProjectDialog { get; set; }
     public Action<Project?>? OpenProject { get; set; }
 
 
-    [ObservableProperty]
-    private ObservableCollection<Project> _projects = [];
+    public ObservableCollection<Project> Projects { get; } = [];
+    public bool HasProjects => Projects.Count > 0;
+    public bool ShowEmptyState => !IsBusy && _projectsLoaded && !HasProjects;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(DeleteSelectedProjectCommand), nameof(OpenSelectedProjectCommand))]
     private Project? _selectedProject;
 
 
@@ -43,7 +45,13 @@ public partial class ProjectSelectionViewModel : ViewModelBase
     public ProjectSelectionViewModel(IServiceProvider serviceProvider) : base(serviceProvider)
     {
         _projectService = serviceProvider.GetRequiredService<IProjectService>();
-        Title = "Выбор проекта";
+        _localizationService = serviceProvider.GetRequiredService<ILocalizationService>();
+        Title = _localizationService["Projects"];
+        Projects.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasProjects));
+            OnPropertyChanged(nameof(ShowEmptyState));
+        };
     }
 
     public override async Task OnNavigatedToAsync()
@@ -53,44 +61,48 @@ public partial class ProjectSelectionViewModel : ViewModelBase
     private async Task LoadProjectsAsync()
     {
         IsBusy = true;
-        StatusMessage = "Загрузка проектов...";
+        _projectsLoaded = false;
+        OnPropertyChanged(nameof(ShowEmptyState));
+        StatusMessage = _localizationService["Projects_Loading"];
 
         try
         {
             var projects = await _projectService.GetAllProjectAsync();
 
+            var selectedId = SelectedProject?.Id;
             Projects.Clear();
             foreach (var project in projects)
             {
                 Projects.Add(project);
+                if (project.Id == selectedId)
+                    SelectedProject = project;
             }
 
-            StatusMessage = $"Загружено {Projects.Count} проектов";
+            _projectsLoaded = true;
+            StatusMessage = null;
         }
         catch (Exception ex)
         {
-            ShowMessage($"Ошибка загрузки проектов: {ex.Message}");
+            StatusMessage = string.Format(_localizationService["Projects_Load_Error"], ex.Message);
         }
         finally
         {
             IsBusy = false;
+            OnPropertyChanged(nameof(ShowEmptyState));
         }
     }
 
     /// <summary>
     /// Открыть выбранный проект
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanOpenSelectedProject))]
     private void OpenSelectedProject()
     {
-        if (SelectedProject == null)
-        {
-            ShowMessage("Выберите проект для открытия");
-            return;
-        }
-
-        OpenProject?.Invoke(SelectedProject);
+        if (SelectedProject is { } project)
+            OpenProject?.Invoke(project);
     }
+
+    private bool CanOpenSelectedProject() => SelectedProject is not null;
 
     /// <summary>
     /// Обновить список проектов
@@ -104,28 +116,30 @@ public partial class ProjectSelectionViewModel : ViewModelBase
     /// <summary>
     /// Удалить выбранный проект
     /// </summary>
-    [RelayCommand]
+    private bool CanDeleteSelectedProject() => SelectedProject is not null;
+
+    [RelayCommand(CanExecute = nameof(CanDeleteSelectedProject))]
     private async Task DeleteSelectedProjectAsync()
     {
-        if (SelectedProject == null)
-        {
-            ShowMessage("Выберите проект для удаления");
+        if (SelectedProject is not { } project || IsBusy)
             return;
-        }
-
-        // TODO: Добавить диалог подтверждения
+        if (!await ConfirmationDialog.ShowAsync(this, _localizationService["Delete_Project"],
+                string.Format(_localizationService["Delete_Project_Confirmation"],
+                    project.Name, project.ChapterCount, project.TotalPageCount)))
+            return;
 
         try
         {
-            await _projectService.DeleteProjectAsync(SelectedProject);
-            Projects.Remove(SelectedProject);
-            SelectedProject = null;
+            await _projectService.DeleteProjectAsync(project);
+            Projects.Remove(project);
+            if (SelectedProject == project)
+                SelectedProject = null;
 
-            ShowMessage("Проект успешно удален");
+            ShowMessage(_localizationService["Project_Deleted"]);
         }
         catch (Exception ex)
         {
-            ShowMessage($"Ошибка при удалении проекта: {ex.Message}");
+            ShowMessage(string.Format(_localizationService["Project_Delete_Error"], ex.Message));
         }
     }
 }

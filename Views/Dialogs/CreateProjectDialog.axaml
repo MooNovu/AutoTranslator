@@ -6,60 +6,69 @@
         xmlns:loc="clr-namespace:AutoTranslator.Services.Static"
         x:Class="AutoTranslator.CreateProjectDialog"
         x:DataType="vm:CreateProjectDialogViewModel"
-        Width="500" Height="430" CanResize="False"
+        Width="500" SizeToContent="Height" MaxHeight="500" CanResize="False"
         WindowStartupLocation="CenterOwner" Icon="/Assets/AppIcon.ico"
         Title="{loc:Loc Create_Project}">
 
-    <Grid RowDefinitions="Auto,*,Auto">
-        <Border Padding="26,22" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,0,1">
+    <Grid RowDefinitions="Auto,*,Auto,Auto">
+        <Border Padding="26,16" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,0,1">
             <StackPanel Spacing="5">
                 <TextBlock Classes="heading" Text="{loc:Loc Create_Project}"/>
                 <TextBlock Classes="secondary" Text="{loc:Loc Create_Project_Hint}" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
 
-        <StackPanel Grid.Row="1" Margin="26,22" Spacing="18">
-            <StackPanel Spacing="7">
-                <TextBlock Classes="eyebrow" Text="{loc:Loc Name}"/>
-                <TextBox Text="{Binding ProjectName}" Watermark="{loc:Loc Project_Name_Hint}"/>
-            </StackPanel>
-            <StackPanel Spacing="7">
-                <TextBlock Classes="eyebrow" Text="{loc:Loc Translation_Direction}"/>
-                <Grid ColumnDefinitions="*,44,*">
-                    <ComboBox ItemsSource="{Binding AvailableLanguages}" SelectedItem="{Binding SelectedSourceLanguage}">
-                        <ComboBox.Resources><converters:LanguageDisplayConverter x:Key="LanguageDisplayConverter"/></ComboBox.Resources>
-                        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource LanguageDisplayConverter}}"/></DataTemplate></ComboBox.ItemTemplate>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="26,16,26,8" Spacing="14">
+                <StackPanel Spacing="7">
+                    <TextBlock Classes="eyebrow" Text="{loc:Loc Name}"/>
+                    <TextBox Text="{Binding ProjectName}" Watermark="{loc:Loc Project_Name_Hint}"/>
+                </StackPanel>
+                <StackPanel Spacing="7">
+                    <TextBlock Classes="eyebrow" Text="{loc:Loc Translation_Direction}"/>
+                    <Grid ColumnDefinitions="*,44,*">
+                        <ComboBox ItemsSource="{Binding AvailableLanguages}" SelectedItem="{Binding SelectedSourceLanguage}">
+                            <ComboBox.Resources><converters:LanguageDisplayConverter x:Key="LanguageDisplayConverter"/></ComboBox.Resources>
+                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource LanguageDisplayConverter}}"/></DataTemplate></ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Grid.Column="1" Text="→" Classes="secondary" FontSize="18"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding AvailableLanguages}" SelectedItem="{Binding SelectedTargetLanguage}">
+                            <ComboBox.Resources><converters:LanguageDisplayConverter x:Key="LanguageDisplayConverter2"/></ComboBox.Resources>
+                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource LanguageDisplayConverter2}}"/></DataTemplate></ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </Grid>
+                </StackPanel>
+                <StackPanel Spacing="7">
+                    <TextBlock Classes="eyebrow" Text="{loc:Loc Font}"/>
+                    <ComboBox ItemsSource="{Binding AvailableFonts}" SelectedItem="{Binding SelectedFont}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:FontLibraryItem">
+                                <TextBlock Text="{Binding DisplayName}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <TextBlock Grid.Column="1" Text="→" Classes="secondary" FontSize="18"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    <ComboBox Grid.Column="2" ItemsSource="{Binding AvailableLanguages}" SelectedItem="{Binding SelectedTargetLanguage}">
-                        <ComboBox.Resources><converters:LanguageDisplayConverter x:Key="LanguageDisplayConverter2"/></ComboBox.Resources>
-                        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource LanguageDisplayConverter2}}"/></DataTemplate></ComboBox.ItemTemplate>
-                    </ComboBox>
-                </Grid>
+                    <TextBlock Classes="muted" Text="{loc:Loc Fonts_Empty}" TextWrapping="Wrap"
+                               IsVisible="{Binding !HasAvailableFonts}"/>
+                </StackPanel>
             </StackPanel>
-            <StackPanel Spacing="7">
-                <TextBlock Classes="eyebrow" Text="{loc:Loc Font}"/>
-                <ComboBox ItemsSource="{Binding AvailableFonts}" SelectedItem="{Binding SelectedFont}">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="models:FontLibraryItem">
-                            <TextBlock Text="{Binding DisplayName}"/>
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBlock Classes="muted" Text="{loc:Loc Fonts_Empty}"
-                           IsVisible="{Binding !HasAvailableFonts}"/>
-            </StackPanel>
-            <Border Classes="panel" Padding="12,9"
-                    IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource AppDangerBrush}"
-                           FontSize="12" TextWrapping="Wrap"/>
-            </Border>
-        </StackPanel>
+        </ScrollViewer>
 
-        <Border Grid.Row="2" Padding="26,18" Background="{DynamicResource AppSurfaceBrush}"
+        <Grid Grid.Row="2" Height="58" Margin="26,0,26,8">
+            <Border Background="{DynamicResource AppDangerSoftBrush}" CornerRadius="9" Padding="12,8"
+                    VerticalAlignment="Center" MaxHeight="58"
+                    IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource AppDangerHoverBrush}"
+                               FontSize="13" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="3" Padding="26,14" Background="{DynamicResource AppSurfaceBrush}"
                 BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,1,0,0">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10"
+                        VerticalAlignment="Center">
                 <Button Content="{loc:Loc Cancel}" Command="{Binding CancelCommand}"/>
                 <Button Classes="primary" Content="{loc:Loc Create_Project}" Command="{Binding CreateProjectCommand}"/>
             </StackPanel>
