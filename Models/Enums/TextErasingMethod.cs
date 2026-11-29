@@ -4,5 +4,6 @@ public enum TextErasingMethod
 {
     WhiteFill,
     OpenCvTelea,
-    OpenCvNavierStokes
+    OpenCvNavierStokes,
+    OpenCvFsrFast
 }

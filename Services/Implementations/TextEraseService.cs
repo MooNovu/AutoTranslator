@@ -41,7 +41,7 @@ public class TextEraseService(
         {
             TextErasingMethod.WhiteFill =>
                 EraseWithWhiteFillAsync(imagePath, blocks, cancellationToken),
-            TextErasingMethod.OpenCvTelea or TextErasingMethod.OpenCvNavierStokes =>
+            TextErasingMethod.OpenCvFsrFast or TextErasingMethod.OpenCvTelea or TextErasingMethod.OpenCvNavierStokes =>
                 Task.Run(
                     () => EraseWithOpenCv(imagePath, blocks, method, cancellationToken),
                     cancellationToken),
@@ -91,12 +91,17 @@ public class TextEraseService(
         using (var mask = BuildMask(source.Size(), blocks, cancellationToken))
         using (var cleaned = new Mat())
         {
-            var settings = _settingsService.Settings.TextErasing;
-            var inpaintType = method == TextErasingMethod.OpenCvNavierStokes
-                ? InpaintTypes.NS
-                : InpaintTypes.Telea;
-
-            Cv2.Inpaint(source, mask, cleaned, settings.InpaintRadius, inpaintType);
+            if (method == TextErasingMethod.OpenCvFsrFast)
+            {
+                InpaintWithFsrFast(source, mask, cleaned);
+            }
+            else
+            {
+                var inpaintType = method == TextErasingMethod.OpenCvNavierStokes
+                    ? InpaintTypes.NS
+                    : InpaintTypes.Telea;
+                Cv2.Inpaint(source, mask, cleaned, _settingsService.Settings.TextErasing.InpaintRadius, inpaintType);
+            }
             cancellationToken.ThrowIfCancellationRequested();
 
             string outputPath = GetOutputPath(imagePath);
@@ -117,6 +122,30 @@ public class TextEraseService(
 
             return outputPath;
         }
+    }
+
+    private static void InpaintWithFsrFast(Mat source, Mat mask, Mat cleaned)
+    {
+        source.CopyTo(cleaned);
+        if (Cv2.CountNonZero(mask) == 0)
+            return;
+
+        // XPhoto marks known pixels with a nonzero value.
+        using var validPixels = new Mat();
+        Cv2.BitwiseNot(mask, validPixels);
+        using var restored = new Mat();
+        using var converted = new Mat();
+        bool is16Bit = source.Depth() == MatType.CV_16U;
+        if (is16Bit)
+            source.ConvertTo(converted, MatType.CV_8U, 1.0 / 257);
+
+        OpenCvSharp.XPhoto.CvXPhoto.Inpaint(
+            is16Bit ? converted : source, validPixels, restored, OpenCvSharp.XPhoto.InpaintTypes.FSR_FAST);
+
+        if (is16Bit)
+            restored.ConvertTo(restored, source.Type(), 257);
+
+        restored.CopyTo(cleaned, mask);
     }
 
     private Mat BuildMask(

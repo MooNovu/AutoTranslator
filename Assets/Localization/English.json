@@ -63,6 +63,7 @@
   "Text_Erasing_Hint": "How the image underneath the original text is reconstructed",
   "Text_Erasing_Method": "Cleanup method",
   "Text_Erasing_Method_White_Fill": "White fill",
+  "Text_Erasing_Method_OpenCv_Fsr_Fast": "OpenCV — FSR Fast",
   "Text_Erasing_Method_OpenCv_Telea": "OpenCV — Telea",
   "Text_Erasing_Method_OpenCv_Navier_Stokes": "OpenCV — Navier–Stokes",
   "Text_Erasing_OpenCv_Hint": "OpenCV fills the area from surrounding pixels. It works best with small masks and simple backgrounds.",

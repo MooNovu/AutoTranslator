@@ -78,7 +78,7 @@ public class LlmSettings
 
 public class TextErasingSettings
 {
-    public TextErasingMethod Method { get; set; } = TextErasingMethod.WhiteFill;
+    public TextErasingMethod Method { get; set; } = TextErasingMethod.OpenCvFsrFast;
     public int MaskPadding { get; set; } = 2;
     public int InpaintRadius { get; set; } = 3;
 }

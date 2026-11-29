@@ -72,6 +72,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOpenCvTextErasingSelected))]
+    [NotifyPropertyChangedFor(nameof(UsesInpaintingRadius))]
     private TextErasingMethodOption _selectedTextErasingMethod = null!;
 
     [ObservableProperty]
@@ -113,6 +114,8 @@ public partial class SettingsViewModel : ViewModelBase
     public bool IsDeepSeekReasoningEffortVisible =>
         IsDeepSeekProvider && LlmDeepSeekThinkingEnabled;
     public bool IsOpenCvTextErasingSelected =>
+        UsesInpaintingRadius || SelectedTextErasingMethod?.Value == TextErasingMethod.OpenCvFsrFast;
+    public bool UsesInpaintingRadius =>
         SelectedTextErasingMethod?.Value is TextErasingMethod.OpenCvTelea or
             TextErasingMethod.OpenCvNavierStokes;
 
@@ -516,12 +519,15 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnInterfaceLanguageChanged(Language value)
     {
         _localizationService.SetLanguage(_settingsService.Settings.Localizations.Get(value));
-        ResetTextErasingMethodOptions(SelectedTextErasingMethod?.Value ?? TextErasingMethod.WhiteFill);
+        ResetTextErasingMethodOptions(SelectedTextErasingMethod?.Value ?? _settingsService.Settings.TextErasing.Method);
     }
 
     private void ResetTextErasingMethodOptions(TextErasingMethod selectedMethod)
     {
         AvailableTextErasingMethods.Clear();
+        AvailableTextErasingMethods.Add(new(
+            TextErasingMethod.OpenCvFsrFast,
+            _localizationService["Text_Erasing_Method_OpenCv_Fsr_Fast"]));
         AvailableTextErasingMethods.Add(new(
             TextErasingMethod.WhiteFill,
             _localizationService["Text_Erasing_Method_White_Fill"]));

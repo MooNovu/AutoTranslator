@@ -155,7 +155,7 @@
                                                            FormatString="0"
                                                            Value="{Binding InpaintingMaskPadding}"/>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="7">
+                                        <StackPanel Grid.Column="1" Spacing="7" IsVisible="{Binding UsesInpaintingRadius}">
                                             <TextBlock Classes="eyebrow" Text="{loc:Loc Text_Erasing_Radius}"/>
                                             <NumericUpDown Minimum="1" Maximum="20" Increment="1"
                                                            FormatString="0"
