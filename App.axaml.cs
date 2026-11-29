@@ -99,6 +99,14 @@ public partial class App : Application
         })
             .AddPolicyHandler(HttpClientPolicies.GetTimeoutPolicy());
 
+        services.AddHttpClient(TextEraseService.InpaintingClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(5);
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false
+        });
+
         services.AddLogging(builder =>
         {
             builder.ClearProviders();

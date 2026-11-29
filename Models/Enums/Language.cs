@@ -23,7 +23,18 @@ public class LanguageDisplayConverter : IValueConverter
     {
         if (value is Language language)
         {
-            return language.GetDisplayName();
+            return language switch
+            {
+                Language.Russian => "Русский",
+                Language.English => "English",
+                Language.Japanese => "日本語",
+                Language.Korean => "한국어",
+                Language.Chinese => "简体中文",
+                Language.German => "Deutsch",
+                Language.French => "Français",
+                Language.Spanish => "Español",
+                _ => language.GetDisplayName()
+            };
         }
         return value?.ToString() ?? string.Empty;
     }

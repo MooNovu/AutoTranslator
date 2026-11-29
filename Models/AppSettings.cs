@@ -78,9 +78,13 @@ public class LlmSettings
 
 public class TextErasingSettings
 {
+    public const string DefaultApiUrl = "http://127.0.0.1:8002";
+
     public TextErasingMethod Method { get; set; } = TextErasingMethod.OpenCvFsrFast;
     public int MaskPadding { get; set; } = 2;
     public int InpaintRadius { get; set; } = 3;
+    public string? ApiUrl { get; set; } = DefaultApiUrl;
+    public string? ApiKey { get; set; }
 }
 
 public class DeepSeekLlmSettings

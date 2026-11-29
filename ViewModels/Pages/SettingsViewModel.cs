@@ -71,8 +71,9 @@ public partial class SettingsViewModel : ViewModelBase
     private string? _fontStatus;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOpenCvTextErasingSelected))]
+    [NotifyPropertyChangedFor(nameof(UsesInpaintingMask))]
     [NotifyPropertyChangedFor(nameof(UsesInpaintingRadius))]
+    [NotifyPropertyChangedFor(nameof(IsHttpInpaintingSelected))]
     private TextErasingMethodOption _selectedTextErasingMethod = null!;
 
     [ObservableProperty]
@@ -80,6 +81,12 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     private decimal _inpaintingRadius;
+
+    [ObservableProperty]
+    private string? _inpaintingApiUrl;
+
+    [ObservableProperty]
+    private string? _inpaintingApiKey;
 
     [ObservableProperty]
     private string? _connectionStatus;
@@ -113,8 +120,9 @@ public partial class SettingsViewModel : ViewModelBase
     public bool IsDeepSeekProvider => LlmProviderDetector.IsDeepSeek(LlmBaseUrl);
     public bool IsDeepSeekReasoningEffortVisible =>
         IsDeepSeekProvider && LlmDeepSeekThinkingEnabled;
-    public bool IsOpenCvTextErasingSelected =>
-        UsesInpaintingRadius || SelectedTextErasingMethod?.Value == TextErasingMethod.OpenCvFsrFast;
+    public bool IsHttpInpaintingSelected => SelectedTextErasingMethod?.Value == TextErasingMethod.HttpApi;
+    public bool UsesInpaintingMask =>
+        UsesInpaintingRadius || IsHttpInpaintingSelected || SelectedTextErasingMethod?.Value == TextErasingMethod.OpenCvFsrFast;
     public bool UsesInpaintingRadius =>
         SelectedTextErasingMethod?.Value is TextErasingMethod.OpenCvTelea or
             TextErasingMethod.OpenCvNavierStokes;
@@ -160,6 +168,8 @@ public partial class SettingsViewModel : ViewModelBase
         RefreshFonts(settings.DefaultFontFileName);
         InpaintingMaskPadding = settings.TextErasing.MaskPadding;
         InpaintingRadius = settings.TextErasing.InpaintRadius;
+        InpaintingApiUrl = settings.TextErasing.ApiUrl;
+        InpaintingApiKey = settings.TextErasing.ApiKey;
         ResetTextErasingMethodOptions(settings.TextErasing.Method);
 
         if (!string.IsNullOrWhiteSpace(LlmModel))
@@ -403,6 +413,12 @@ public partial class SettingsViewModel : ViewModelBase
         try
         {
             var previous = _settingsService.Settings;
+            if (IsHttpInpaintingSelected && !InpaintingApiEndpoint.TryCreate(InpaintingApiUrl, out _))
+            {
+                StatusMessage = Loc("Text_Erasing_Http_Api_Invalid_Url");
+                return;
+            }
+
             var llmValid = TryCreateLlmSettings(requireModel: true, out var llmSettings, out var error);
             var presets = LlmPresets.ToList();
             if (llmValid)
@@ -433,7 +449,9 @@ public partial class SettingsViewModel : ViewModelBase
                 {
                     Method = SelectedTextErasingMethod.Value,
                     MaskPadding = decimal.ToInt32(InpaintingMaskPadding),
-                    InpaintRadius = decimal.ToInt32(InpaintingRadius)
+                    InpaintRadius = decimal.ToInt32(InpaintingRadius),
+                    ApiUrl = InpaintingApiUrl?.Trim(),
+                    ApiKey = InpaintingApiKey?.Trim()
                 }
             };
 
@@ -525,6 +543,9 @@ public partial class SettingsViewModel : ViewModelBase
     private void ResetTextErasingMethodOptions(TextErasingMethod selectedMethod)
     {
         AvailableTextErasingMethods.Clear();
+        AvailableTextErasingMethods.Add(new(
+            TextErasingMethod.HttpApi,
+            _localizationService["Text_Erasing_Method_Http_Api"]));
         AvailableTextErasingMethods.Add(new(
             TextErasingMethod.OpenCvFsrFast,
             _localizationService["Text_Erasing_Method_OpenCv_Fsr_Fast"]));

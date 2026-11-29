@@ -1,5 +1,6 @@
 using AutoTranslator.Models;
 using AutoTranslator.Models.Enums;
+using AutoTranslator.Services.Exception;
 using AutoTranslator.Services.Interfaces;
 using AutoTranslator.Services.Static;
 using Microsoft.Extensions.Logging;
@@ -11,6 +12,8 @@ using SixLabors.ImageSharp.Processing;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
 using ImageSharpRectangle = SixLabors.ImageSharp.Rectangle;
@@ -20,8 +23,12 @@ namespace AutoTranslator.Services.Implementations;
 
 public class TextEraseService(
     ISettingsService settingsService,
+    ILocalizationService localizationService,
+    IHttpClientFactory httpClientFactory,
     ILogger<TextEraseService> logger) : ITextEraseService
 {
+    internal const string InpaintingClientName = "InpaintingClient";
+
     private readonly ISettingsService _settingsService = settingsService;
     private readonly ILogger<TextEraseService> _logger = logger;
 
@@ -41,9 +48,10 @@ public class TextEraseService(
         {
             TextErasingMethod.WhiteFill =>
                 EraseWithWhiteFillAsync(imagePath, blocks, cancellationToken),
-            TextErasingMethod.OpenCvFsrFast or TextErasingMethod.OpenCvTelea or TextErasingMethod.OpenCvNavierStokes =>
+            TextErasingMethod.OpenCvFsrFast or TextErasingMethod.OpenCvTelea or
+            TextErasingMethod.OpenCvNavierStokes or TextErasingMethod.HttpApi =>
                 Task.Run(
-                    () => EraseWithOpenCv(imagePath, blocks, method, cancellationToken),
+                    () => EraseWithMaskAsync(imagePath, blocks, method, cancellationToken),
                     cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(method), method, null)
         };
@@ -74,7 +82,7 @@ public class TextEraseService(
         return outputPath;
     }
 
-    private string EraseWithOpenCv(
+    private async Task<string> EraseWithMaskAsync(
         string imagePath,
         List<MergedBlock> blocks,
         TextErasingMethod method,
@@ -88,10 +96,17 @@ public class TextEraseService(
 
         using var source = ToSupportedInpaintImage(loaded, out var alphaChannel);
         using (alphaChannel)
-        using (var mask = BuildMask(source.Size(), blocks, cancellationToken))
+        using (var mask = new Mat(source.Size(), MatType.CV_8UC1, Scalar.Black))
         using (var cleaned = new Mat())
         {
-            if (method == TextErasingMethod.OpenCvFsrFast)
+            PopulateMask(mask, blocks, cancellationToken);
+
+            if (method == TextErasingMethod.HttpApi)
+            {
+                await InpaintWithHttpApiAsync(imagePath, source, mask, cleaned, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            else if (method == TextErasingMethod.OpenCvFsrFast)
             {
                 InpaintWithFsrFast(source, mask, cleaned);
             }
@@ -105,22 +120,93 @@ public class TextEraseService(
             cancellationToken.ThrowIfCancellationRequested();
 
             string outputPath = GetOutputPath(imagePath);
-            if (alphaChannel is null)
+            using var cleanedWithAlpha = new Mat();
+            if (alphaChannel is not null)
             {
-                if (!Cv2.ImWrite(outputPath, cleaned))
-                    throw new IOException($"Unable to save image: {outputPath}");
-            }
-            else
-            {
-                using var cleanedWithAlpha = new Mat();
                 Cv2.CvtColor(cleaned, cleanedWithAlpha, ColorConversionCodes.BGR2BGRA);
                 Cv2.InsertChannel(alphaChannel, cleanedWithAlpha, 3);
-
-                if (!Cv2.ImWrite(outputPath, cleanedWithAlpha))
-                    throw new IOException($"Unable to save image: {outputPath}");
             }
 
+            SaveCleanedImage(alphaChannel is null ? cleaned : cleanedWithAlpha, outputPath, cancellationToken);
             return outputPath;
+        }
+    }
+
+    private async Task InpaintWithHttpApiAsync(
+        string imagePath, Mat source, Mat mask, Mat cleaned, CancellationToken cancellationToken)
+    {
+        source.CopyTo(cleaned);
+        if (Cv2.CountNonZero(mask) == 0)
+            return;
+
+        var settings = _settingsService.Settings.TextErasing;
+        if (!InpaintingApiEndpoint.TryCreate(settings.ApiUrl, out var endpoint))
+            throw new ServiceException(localizationService["Text_Erasing_Http_Api_Invalid_Url"]);
+
+        if (!Cv2.ImEncode(".png", mask, out var maskBytes))
+            throw new IOException("Unable to encode the inpainting mask.");
+        using var client = httpClientFactory.CreateClient(InpaintingClientName);
+        using var content = new MultipartFormDataContent();
+        await using var image = File.OpenRead(imagePath);
+        var imageContent = new StreamContent(image);
+        imageContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        content.Add(imageContent, "file", Path.GetFileName(imagePath));
+        var maskContent = new ByteArrayContent(maskBytes);
+        maskContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        content.Add(maskContent, "mask", "mask.png");
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = content };
+        if (!string.IsNullOrWhiteSpace(settings.ApiKey))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey.Trim());
+
+        byte[] responseBytes;
+        try
+        {
+            using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                throw new ServiceException(
+                    string.Format(localizationService["Text_Erasing_Http_Api_Http_Error"], (int)response.StatusCode));
+            if (response.Content.Headers.ContentType?.MediaType != "image/png")
+                throw new ServiceException(localizationService["Text_Erasing_Http_Api_Invalid_Response"]);
+
+            responseBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new ServiceException(localizationService["Text_Erasing_Http_Api_Unavailable"], inner: ex);
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ServiceException(localizationService["Text_Erasing_Http_Api_Timeout"], inner: ex);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (responseBytes.Length == 0)
+            throw new ServiceException(localizationService["Text_Erasing_Http_Api_Invalid_Response"]);
+
+        var readMode = source.Channels() == 1 ? ImreadModes.Grayscale : ImreadModes.Color;
+        using var restored = Cv2.ImDecode(responseBytes, readMode);
+        if (restored.Empty() || restored.Size() != source.Size())
+            throw new ServiceException(localizationService["Text_Erasing_Http_Api_Invalid_Response"]);
+
+        if (source.Depth() == MatType.CV_16U)
+            restored.ConvertTo(restored, source.Type(), 257);
+        restored.CopyTo(cleaned, mask);
+    }
+
+    private static void SaveCleanedImage(Mat image, string outputPath, CancellationToken cancellationToken)
+    {
+        string temporaryPath = outputPath + $".{Guid.NewGuid():N}" + Path.GetExtension(outputPath);
+        try
+        {
+            if (!Cv2.ImWrite(temporaryPath, image))
+                throw new IOException($"Unable to save image: {outputPath}");
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporaryPath, outputPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
         }
     }
 
@@ -148,12 +234,11 @@ public class TextEraseService(
         restored.CopyTo(cleaned, mask);
     }
 
-    private Mat BuildMask(
-        OpenCvSharp.Size imageSize,
+    private void PopulateMask(
+        Mat mask,
         List<MergedBlock> blocks,
         CancellationToken cancellationToken)
     {
-        var mask = new Mat(imageSize, MatType.CV_8UC1, Scalar.Black);
         int padding = _settingsService.Settings.TextErasing.MaskPadding;
 
         foreach (var block in blocks)
@@ -184,7 +269,6 @@ public class TextEraseService(
             }
         }
 
-        return mask;
     }
 
     private static void DrawMaskRectangle(

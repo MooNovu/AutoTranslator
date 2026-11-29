@@ -144,10 +144,23 @@
                                 </ComboBox>
                             </StackPanel>
                             <Border Background="{DynamicResource AppSurfaceRaisedBrush}" CornerRadius="9" Padding="12"
-                                    IsVisible="{Binding IsOpenCvTextErasingSelected}">
+                                    IsVisible="{Binding UsesInpaintingMask}">
                                 <StackPanel Spacing="12">
                                     <TextBlock Classes="secondary" Text="{loc:Loc Text_Erasing_OpenCv_Hint}"
+                                               IsVisible="{Binding !IsHttpInpaintingSelected}"
                                                FontSize="11" TextWrapping="Wrap"/>
+                                    <StackPanel IsVisible="{Binding IsHttpInpaintingSelected}" Spacing="12">
+                                        <TextBlock Classes="secondary" Text="{loc:Loc Text_Erasing_Http_Api_Hint}"
+                                                   FontSize="11" TextWrapping="Wrap"/>
+                                        <StackPanel Spacing="7">
+                                            <TextBlock Classes="eyebrow" Text="{loc:Loc Text_Erasing_Http_Api_Url}"/>
+                                            <TextBox Text="{Binding InpaintingApiUrl}" Watermark="{x:Static models:TextErasingSettings.DefaultApiUrl}"/>
+                                        </StackPanel>
+                                        <StackPanel Spacing="7">
+                                            <TextBlock Classes="eyebrow" Text="{loc:Loc Text_Erasing_Http_Api_Key}"/>
+                                            <TextBox Text="{Binding InpaintingApiKey}" PasswordChar="●" Watermark="{loc:Loc Optional}"/>
+                                        </StackPanel>
+                                    </StackPanel>
                                     <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                                         <StackPanel Spacing="7">
                                             <TextBlock Classes="eyebrow" Text="{loc:Loc Text_Erasing_Mask_Padding}"/>
