@@ -14,6 +14,13 @@ namespace AutoTranslator;
 
 public partial class OcrOrderDialog : Window
 {
+    public enum ReviewResult
+    {
+        Stop,
+        Skip,
+        Continue
+    }
+
     private double _lastOverlayWidth = -1;
     private double _lastOverlayHeight = -1;
     private OcrOrderBlockItem? _draggedItem;
@@ -220,8 +227,9 @@ public partial class OcrOrderDialog : Window
         pointer?.Capture(null);
     }
 
-    private void OnCancelClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Close(false);
-    private void OnContinueClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Close(true);
+    private void OnCancelClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Close(ReviewResult.Stop);
+    private void OnSkipClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Close(ReviewResult.Skip);
+    private void OnContinueClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Close(ReviewResult.Continue);
 
     protected override void OnClosed(EventArgs e)
     {

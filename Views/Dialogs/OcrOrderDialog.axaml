@@ -12,6 +12,7 @@
                 BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,0,0,1">
             <StackPanel Spacing="5">
                 <TextBlock Classes="heading" Text="{loc:Loc Ocr_Order_Title}"/>
+                <TextBlock Classes="secondary" Text="{Binding BatchPageLabel}" IsVisible="{Binding IsBatchReview}"/>
                 <TextBlock Classes="secondary" Text="{loc:Loc Ocr_Order_Hint}" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
@@ -66,7 +67,9 @@
         <Border Grid.Row="2" Padding="18,14" Background="{DynamicResource AppSurfaceBrush}"
                 BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,1,0,0">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-                <Button Content="{loc:Loc Cancel}" Click="OnCancelClick"/>
+                <Button Content="{loc:Loc Cancel}" Click="OnCancelClick" IsVisible="{Binding !IsBatchReview}"/>
+                <Button Content="{loc:Loc Translation_Batch_Stop}" Click="OnCancelClick" IsVisible="{Binding IsBatchReview}"/>
+                <Button Content="{loc:Loc Translation_Batch_Skip}" Click="OnSkipClick" IsVisible="{Binding IsBatchReview}"/>
                 <Button Classes="primary" Content="{loc:Loc Continue}" Click="OnContinueClick"/>
             </StackPanel>
         </Border>

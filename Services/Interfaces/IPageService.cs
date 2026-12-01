@@ -15,5 +15,6 @@ public interface IPageService
     public string? GetPageImagePath(Project project, int chapterNumber, int pageNumber, PageStatus status);
     public int GetNextPageNumber(Project project, int chapterNumber);
     public List<PageInfo> GetPages(Project project, int chapterNumber);
+    public void SavePageOrder(Project project, int chapterNumber, IReadOnlyList<int> pageNumbers);
 
 }

@@ -8,6 +8,10 @@ public partial class PageInfo : ObservableObject
     public int Number { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayName))]
+    private int _position;
+
+    [ObservableProperty]
     private bool _isTranslated;
 
 
@@ -18,11 +22,12 @@ public partial class PageInfo : ObservableObject
     private Bitmap? _translatedImage;
 
     public string DisplayName =>
-        $"{Number:D3} {(IsTranslated ? "✓" : "⏳")}";
+        $"{Position:D3} {(IsTranslated ? "✓" : "⏳")}";
 
     public PageInfo(int number, bool isTranslated)
     {
         Number = number;
+        _position = number;
         IsTranslated = isTranslated;
     }
 

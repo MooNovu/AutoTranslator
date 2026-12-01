@@ -78,7 +78,17 @@ public class TextEraseService(
         }
 
         string outputPath = GetOutputPath(imagePath);
-        await image.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
+        var temporaryPath = $"{outputPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await image.SaveAsPngAsync(temporaryPath, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporaryPath, outputPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
         return outputPath;
     }
 

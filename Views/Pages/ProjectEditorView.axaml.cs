@@ -1,4 +1,5 @@
 using AutoTranslator.ViewModels.Pages;
+using AutoTranslator.ViewModels.EditorModels;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
@@ -26,6 +27,12 @@ public partial class ProjectEditorView : UserControl
     private readonly TranslateTransform _imageTranslateTransform;
     private ProjectEditorViewModel? _editor;
     private CancellationTokenSource? _previewAnimationCancellation;
+    private static readonly DataFormat<string> PageReorderFormat =
+        DataFormat.CreateStringApplicationFormat("auto-translator-page-reorder");
+    private PointerPressedEventArgs? _reorderPress;
+    private Point _reorderStart;
+    private PageInfo? _draggedPage;
+    private Control? _reorderTarget;
     private static readonly Animation PreviewFade = new()
     {
         Duration = TimeSpan.FromMilliseconds(140),
@@ -248,5 +255,108 @@ public partial class ProjectEditorView : UserControl
 
         e.Handled = true;
         await vm.ImportPagesAsync(files.Where(file => file.Path.IsFile).Select(file => file.Path.LocalPath).ToArray());
+    }
+
+    private void OnReorderHandlePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Border { DataContext: PageInfo page } handle ||
+            DataContext is not ProjectEditorViewModel { CanEditContent: true } editor ||
+            !e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed)
+            return;
+
+        _reorderPress = e;
+        _reorderStart = e.GetPosition(this);
+        editor.SelectedPage = page;
+        e.Pointer.Capture(handle);
+        e.Handled = true;
+    }
+
+    private async void OnReorderHandleMoved(object? sender, PointerEventArgs e)
+    {
+        if (_reorderPress is not { } press || sender is not Border { DataContext: PageInfo page } handle ||
+            !e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed)
+            return;
+
+        var movement = e.GetPosition(this) - _reorderStart;
+        if (Math.Abs(movement.X) < 4 && Math.Abs(movement.Y) < 4)
+            return;
+
+        _reorderPress = null;
+        e.Pointer.Capture(null);
+        e.Handled = true;
+        _draggedPage = page;
+        var transfer = new DataTransfer();
+        transfer.Add(DataTransferItem.Create(PageReorderFormat, "page"));
+        try
+        {
+            await DragDrop.DoDragDropAsync(press, transfer, DragDropEffects.Move);
+        }
+        finally
+        {
+            _draggedPage = null;
+            ClearReorderTarget();
+        }
+    }
+
+    private void OnReorderHandleReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_reorderPress is null)
+            return;
+        _reorderPress = null;
+        e.Pointer.Capture(null);
+        e.Handled = true;
+    }
+
+    private void OnReorderCaptureLost(object? sender, PointerCaptureLostEventArgs e) => _reorderPress = null;
+
+    private void OnReorderDragOver(object? sender, DragEventArgs e)
+    {
+        if (_draggedPage is null || !e.DataTransfer.Contains(PageReorderFormat) ||
+            sender is not Control { DataContext: PageInfo target } row ||
+            DataContext is not ProjectEditorViewModel { CanEditContent: true })
+            return;
+
+        ClearReorderTarget();
+        var canDrop = !ReferenceEquals(_draggedPage, target);
+        e.DragEffects = canDrop ? DragDropEffects.Move : DragDropEffects.None;
+        if (canDrop)
+        {
+            _reorderTarget = row;
+            row.Classes.Add(e.GetPosition(row).Y < row.Bounds.Height / 2 ? "dropBefore" : "dropAfter");
+        }
+        e.Handled = true;
+    }
+
+    private void OnReorderDragLeave(object? sender, DragEventArgs e)
+    {
+        if (ReferenceEquals(sender, _reorderTarget))
+            ClearReorderTarget();
+    }
+
+    private async void OnReorderDrop(object? sender, DragEventArgs e)
+    {
+        if (_draggedPage is not { } page || !e.DataTransfer.Contains(PageReorderFormat) ||
+            sender is not Control { DataContext: PageInfo target } row ||
+            DataContext is not ProjectEditorViewModel { CanEditContent: true } editor)
+            return;
+
+        e.Handled = true;
+        ClearReorderTarget();
+        if (ReferenceEquals(page, target))
+            return;
+
+        var insertionIndex = editor.Pages.IndexOf(target);
+        if (e.GetPosition(row).Y >= row.Bounds.Height / 2)
+            insertionIndex++;
+        if (editor.Pages.IndexOf(page) < insertionIndex)
+            insertionIndex--;
+        await editor.MovePageAsync(page, insertionIndex);
+    }
+
+    private void ClearReorderTarget()
+    {
+        _reorderTarget?.Classes.Remove("dropBefore");
+        _reorderTarget?.Classes.Remove("dropAfter");
+        _reorderTarget = null;
     }
 }

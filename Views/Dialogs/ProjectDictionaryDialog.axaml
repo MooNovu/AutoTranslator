@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:AutoTranslator.Services.Static"
+        xmlns:vm="using:AutoTranslator.ViewModels.EditorModels"
+        x:Class="AutoTranslator.ProjectDictionaryDialog"
+        Title="{loc:Loc Project_Dictionary}" Width="680" Height="480" MinWidth="470" MinHeight="320"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/AppIcon.ico">
+    <Grid x:Name="Editor" Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
+        <Grid ColumnDefinitions="*,*,40" ColumnSpacing="10">
+            <TextBlock FontWeight="SemiBold" Text="{loc:Loc Original}"/>
+            <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{loc:Loc Dictionary_Translation}"/>
+        </Grid>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="Entries">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DictionaryEntry">
+                        <Grid ColumnDefinitions="*,*,40" ColumnSpacing="10" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Original, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="{loc:Loc Original}"/>
+                            <TextBox Grid.Column="1"
+                                     Text="{Binding Translation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="{loc:Loc Dictionary_Translation}"/>
+                            <Button Grid.Column="2" Classes="icon quietDanger" Content="×" Click="OnRemoveClick"
+                                    ToolTip.Tip="{loc:Loc Delete}" AutomationProperties.Name="{loc:Loc Delete}"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Grid.Row="2" x:Name="ValidationMessage" TextWrapping="Wrap"
+                   Foreground="{DynamicResource AppDangerBrush}" IsVisible="False"/>
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <Button Content="{loc:Loc Dictionary_Add}" Click="OnAddClick"/>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+                <Button Content="{loc:Loc Cancel}" IsCancel="True" Click="OnCancelClick"/>
+                <Button Classes="primary" Content="{loc:Loc Save}" Click="OnSaveClick"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

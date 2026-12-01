@@ -77,7 +77,16 @@ public class ProjectService(ISettingsService settings, IProjectStatisticsService
             $"{project.Id}{ProjectHelper.ProjectFileExtension}");
 
         var json = JsonSerializer.Serialize(project, JsonOptionsProvider.Default);
-        await File.WriteAllTextAsync(filePath, json);
+        var temporaryPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temporaryPath, json);
+            File.Move(temporaryPath, filePath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
     }
 
     public async Task<List<Project>> GetAllProjectAsync()

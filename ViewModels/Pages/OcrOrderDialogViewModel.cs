@@ -31,6 +31,8 @@ public partial class OcrOrderDialogViewModel : ObservableObject
     public Bitmap PreviewImage { get; }
     public string Title { get; }
     public ObservableCollection<OcrOrderBlockItem> Blocks { get; }
+    public string? BatchPageLabel { get; init; }
+    public bool IsBatchReview => BatchPageLabel is not null;
 
     [ObservableProperty]
     private OcrOrderBlockItem? _selectedBlock;

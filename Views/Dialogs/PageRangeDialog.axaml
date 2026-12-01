@@ -1,0 +1,30 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:AutoTranslator.Services.Static"
+        x:Class="AutoTranslator.PageRangeDialog"
+        Title="{loc:Loc Translation_Range_Title}" Width="460" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/AppIcon.ico">
+    <StackPanel Margin="24" Spacing="16">
+        <TextBlock x:Name="RangeHint" Classes="secondary" TextWrapping="Wrap"/>
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+            <StackPanel Spacing="6">
+                <TextBlock Text="{loc:Loc Translation_Range_First}"/>
+                <NumericUpDown x:Name="FirstPage" Minimum="1" Increment="1" FormatString="0"
+                               ParsingNumberStyle="Integer" ClipValueToMinMax="False"
+                               AutomationProperties.Name="{loc:Loc Translation_Range_First}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Text="{loc:Loc Translation_Range_Last}"/>
+                <NumericUpDown x:Name="LastPage" Minimum="1" Increment="1" FormatString="0"
+                               ParsingNumberStyle="Integer" ClipValueToMinMax="False"
+                               AutomationProperties.Name="{loc:Loc Translation_Range_Last}"/>
+            </StackPanel>
+        </Grid>
+        <TextBlock x:Name="RangeStatus" Classes="secondary" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+            <Button Content="{loc:Loc Cancel}" IsCancel="True" Click="OnCancelClick"/>
+            <Button x:Name="StartButton" Classes="primary" Content="{loc:Loc Translation_Range_Start}"
+                    IsDefault="True" Click="OnStartClick"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

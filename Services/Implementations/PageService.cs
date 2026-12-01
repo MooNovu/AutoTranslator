@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace AutoTranslator.Services.Implementations;
@@ -23,6 +24,8 @@ public enum PageStatus
 
 public class PageService : IPageService
 {
+    private const string PageOrderFileName = ".page-order.json";
+
     public async Task AddPageAsync(Project project, int chapter, int page, Stream stream)
     {
         var chapterFolder = FindChapter(project, chapter);
@@ -47,12 +50,11 @@ public class PageService : IPageService
     }
     public int GetNextPageNumber(Project project, int chapterNumber)
     {
-        var pages = GetPages(project, chapterNumber);
-
-        if (pages.Count == 0)
-            return 1;
-
-        return pages.Max(p => p.Number) + 1;
+        // An entry left by a deleted page must not be inherited by a new import.
+        return GetPages(project, chapterNumber).Select(page => page.Number)
+            .Concat(ReadPageOrder(FindChapter(project, chapterNumber)))
+            .DefaultIfEmpty()
+            .Max() + 1;
     }
     public string? GetPageImagePath(
         Project project,
@@ -154,6 +156,49 @@ public class PageService : IPageService
             result.Add(new PageInfo(pageNumber, File.Exists(translatedPath)));
         }
 
-        return [.. result.OrderBy(p => p.Number)];
+        var pagesByNumber = result.OrderBy(page => page.Number)
+            .ToDictionary(page => page.Number);
+        var ordered = new List<PageInfo>(result.Count);
+        foreach (var number in ReadPageOrder(chapterDir))
+        {
+            if (pagesByNumber.Remove(number, out var page))
+                ordered.Add(page);
+        }
+
+        ordered.AddRange(pagesByNumber.Values.OrderBy(page => page.Number));
+        for (var index = 0; index < ordered.Count; index++)
+            ordered[index].Position = index + 1;
+        return ordered;
+    }
+
+    public void SavePageOrder(Project project, int chapterNumber, IReadOnlyList<int> pageNumbers)
+    {
+        var path = Path.Combine(FindChapter(project, chapterNumber), PageOrderFileName);
+        var temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(pageNumbers, JsonOptionsProvider.Default));
+            File.Move(temporaryPath, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
+    }
+
+    private static int[] ReadPageOrder(string chapterDirectory)
+    {
+        var path = Path.Combine(chapterDirectory, PageOrderFileName);
+        if (!File.Exists(path))
+            return [];
+
+        try
+        {
+            return JsonSerializer.Deserialize<int[]>(File.ReadAllText(path)) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 }

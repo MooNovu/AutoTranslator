@@ -113,17 +113,17 @@
         <Setter Property="FontSize" Value="18"/>
     </Style>
 
-    <Style Selector="ToggleButton.segment">
+    <Style Selector="ToggleButton.segment, Button.segment">
         <Setter Property="MinHeight" Value="36"/>
         <Setter Property="Padding" Value="14,7"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource AppTextSecondaryBrush}"/>
         <Setter Property="CornerRadius" Value="7"/>
     </Style>
-    <Style Selector="ToggleButton.segment:pointerover">
+    <Style Selector="ToggleButton.segment:pointerover, Button.segment:pointerover">
         <Setter Property="Background" Value="{DynamicResource AppSurfaceHoverBrush}"/>
     </Style>
-    <Style Selector="ToggleButton.segment:checked">
+    <Style Selector="ToggleButton.segment:checked, Button.segment.active">
         <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource AppAccentTextBrush}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>

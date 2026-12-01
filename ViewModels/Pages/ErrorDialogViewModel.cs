@@ -10,6 +10,7 @@ public partial class ErrorDialogViewModel(string title, string message, bool can
     public string TitleText { get; } = title;
     public string Message { get; } = message;
     public bool CanRetry { get; } = canRetry;
+    public bool IsBatchError { get; init; }
 
     public event Action<bool>? DialogClosed;
 

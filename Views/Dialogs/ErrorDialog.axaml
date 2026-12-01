@@ -27,11 +27,21 @@
         <Border Grid.Row="2" Margin="0,18,0,0" Padding="24,16"
                 Background="{DynamicResource AppSurfaceBrush}"
                 BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="0,1,0,0">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-                <Button Content="{loc:Loc Close}" Command="{Binding OkCommand}"/>
-                <Button Classes="primary" Content="{loc:Loc Retry}" Command="{Binding RetryCommand}"
-                        IsVisible="{Binding CanRetry}"/>
-            </StackPanel>
+            <Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10"
+                            IsVisible="{Binding !IsBatchError}">
+                    <Button Content="{loc:Loc Close}" Command="{Binding OkCommand}"/>
+                    <Button Classes="primary" Content="{loc:Loc Retry}" Command="{Binding RetryCommand}"
+                            IsVisible="{Binding CanRetry}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10"
+                            IsVisible="{Binding IsBatchError}">
+                    <Button Content="{loc:Loc Translation_Batch_Stop}" IsCancel="True" Click="OnStopBatchClick"/>
+                    <Button Content="{loc:Loc Translation_Batch_Skip}" Click="OnSkipPageClick"/>
+                    <Button Classes="primary" Content="{loc:Loc Retry}" IsVisible="{Binding CanRetry}"
+                            Click="OnRetryPageClick"/>
+                </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </Window>
