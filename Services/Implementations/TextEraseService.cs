@@ -109,7 +109,7 @@ public class TextEraseService(
         using (var mask = new Mat(source.Size(), MatType.CV_8UC1, Scalar.Black))
         using (var cleaned = new Mat())
         {
-            PopulateMask(mask, blocks, cancellationToken);
+            PopulateMask(mask, blocks, method == TextErasingMethod.HttpApi ? source : null, cancellationToken);
 
             if (method == TextErasingMethod.HttpApi)
             {
@@ -247,9 +247,11 @@ public class TextEraseService(
     private void PopulateMask(
         Mat mask,
         List<MergedBlock> blocks,
+        Mat? source,
         CancellationToken cancellationToken)
     {
         int padding = _settingsService.Settings.TextErasing.MaskPadding;
+        using var gray = source is null ? null : HttpInpaintTextMask.ToGrayscale(source);
 
         foreach (var block in blocks)
         {
@@ -257,28 +259,23 @@ public class TextEraseService(
 
             if (block.OriginalBlocks.Count == 0)
             {
-                DrawMaskRectangle(
-                    mask,
-                    block.Bounds.X,
-                    block.Bounds.Y,
-                    block.Bounds.Width,
-                    block.Bounds.Height,
-                    padding);
+                AddRegion(block.Bounds.X, block.Bounds.Y, block.Bounds.Width, block.Bounds.Height);
                 continue;
             }
 
             foreach (var word in block.OriginalBlocks)
             {
-                DrawMaskRectangle(
-                    mask,
-                    word.X,
-                    word.Y,
-                    word.Width,
-                    word.Height,
-                    padding);
+                cancellationToken.ThrowIfCancellationRequested();
+                AddRegion(word.X, word.Y, word.Width, word.Height);
             }
         }
 
+        void AddRegion(int x, int y, int width, int height)
+        {
+            var bounds = new OpenCvRectangle(x, y, width, height);
+            if (gray is null || !HttpInpaintTextMask.TryAddRegion(gray, mask, bounds, padding))
+                DrawMaskRectangle(mask, x, y, width, height, padding);
+        }
     }
 
     private static void DrawMaskRectangle(
